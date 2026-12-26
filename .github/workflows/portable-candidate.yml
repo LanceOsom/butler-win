@@ -1,0 +1,11 @@
+name: Windows portable candidate
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main'
+    uses: LanceOsom/.github/.github/workflows/windows-rust-candidate.yml@bf21884bb0d8496410f9734159a93e547c3f8b84
