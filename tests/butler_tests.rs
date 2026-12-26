@@ -254,7 +254,7 @@ fn undo_lifo_no_overwrite_and_leave_alone() {
     assert_eq!(fs::read_to_string(&b_dst).unwrap(), "B");
 
     // Next undo skips blocked b and restores a cleanly.
-    assert_eq!(e.undo_last().unwrap().restored, [a.clone()]);
+    assert_eq!(e.undo_last().unwrap().restored.as_slice(), std::slice::from_ref(&a));
     assert_eq!(fs::read_to_string(&a).unwrap(), "A");
     // Restored file is left alone and not re-sorted.
     assert!(matches!(e.process(dl, &a, false), Outcome::Ignored(_)));
@@ -399,7 +399,7 @@ fn system_roots_bare_drives_app_dir_and_protected_roots_are_rejected() {
     let vf = s.touch(&s.vault, "keep.mp4", "x");
     assert_eq!(e.folder_for(&vf), None);
     assert!(matches!(e.classify(0, &vf), Decision::Ignore(_)));
-    let err = mover::move_forward(&vf, &s.root.join("out"), &[s.vault.clone()]).unwrap_err();
+    let err = mover::move_forward(&vf, &s.root.join("out"), std::slice::from_ref(&s.vault)).unwrap_err();
     assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
 }
 
