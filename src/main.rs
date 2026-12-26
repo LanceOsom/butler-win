@@ -31,7 +31,7 @@ fn wide(s: &std::ffi::OsStr) -> Vec<u16> {
 fn message_box(text: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING, MB_OK};
     let t = wide(std::ffi::OsStr::new(text));
-    let c = wide(std::ffi::OsStr::new("Butler"));
+    let c = wide(std::ffi::OsStr::new("ButlerWin"));
     unsafe { MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), MB_OK | MB_ICONWARNING) };
 }
 
@@ -65,7 +65,7 @@ fn balloon_info(icon: &TrayIcon, text: &str) {
     n.hWnd = icon.window_handle();
     n.uFlags = NIF_INFO;
     n.dwInfoFlags = NIIF_INFO;
-    put(&mut n.szInfoTitle, "Butler");
+    put(&mut n.szInfoTitle, "ButlerWin");
     put(&mut n.szInfo, text);
     for id in 0..8 {
         n.uID = id;
@@ -248,7 +248,13 @@ fn main() {
     if let Some(code) = cli::maybe_run() {
         std::process::exit(code);
     }
-    let paths = AppPaths::resolve();
+    let paths = match AppPaths::resolve() {
+        Ok(paths) => paths,
+        Err(e) => {
+            message_box(&e);
+            return;
+        }
+    };
     let mutex_name = mutex_name_for(&paths.dir, paths.is_sandboxed);
     let _instance = match SingleInstanceGuard::acquire(&mutex_name) {
         Some(g) => g,

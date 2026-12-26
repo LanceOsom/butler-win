@@ -4,11 +4,11 @@ A lightweight, crash-safe, event-driven file organizer for the Windows system tr
 
 ## Safety Guarantees
 
-- **Safe first-run Preview Mode (`dry_run = true`).** On first launch, Butler generates `%APPDATA%\Butler\rules.toml` in Preview Mode and moves **nothing** until you explicitly opt in (via the tray menu **Enable Live Sorting...** confirmation dialog or by setting `dry_run = false`).
+- **Safe first-run Preview Mode (`dry_run = true`).** On first launch, Butler generates `%APPDATA%\ButlerWin\rules.toml` in Preview Mode and moves **nothing** until you explicitly opt in (via the tray menu **Enable Live Sorting...** confirmation dialog or by setting `dry_run = false`).
 - **3-hour Downloads cooldown.** Downloads wait 3 hours after creation or last modification (`grace_hours = 3`). Modifying a file resets its timer. Manual Desktop sweeps never bypass Downloads' cooldown.
 - **In-flight & locked-file protection.** Partial downloads (`.crdownload`, `.part`, `.tmp`, `.temp`, `.opdownload`, `.download`, `.partial`, `.filepart`, `.aria2`, `.bc!`, `.ut!`, `.!qb`), browser staging prefixes (`Unconfirmed `, `~$`, `~wrl`, `.~`, `.com.google.chrome.`, `.org.chromium.`), Windows shortcuts (`.lnk`, `.url`), reparse points/symlinks, and temporary-attributed files are always ignored **before** any user rule. Files open in another app (including shared-write handles) wait and retry with bounded exponential backoff.
 - **Never overwrites.** Name collisions become `file (1).ext`, `file (2).ext`, and so on via `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`. Cross-drive moves stage to `.butler.part`, verify size, preserve timestamps and read-only flags, flush to disk, rename atomically, and only then remove the original.
-- **Crash-safe undo.** Every move's intent is flushed to `%APPDATA%\Butler\journal.jsonl` *before* moving the file. Undo reverses batches LIFO without overwriting reused source names, and marks restored files as left-alone until modified.
+- **Crash-safe undo.** Every move's intent is flushed to `%APPDATA%\ButlerWin\journal.jsonl` *before* moving the file. Undo reverses batches LIFO without overwriting reused source names, and marks restored files as left-alone until modified.
 - **System & non-recursive boundaries.** Butler never watches subfolders (`recursive = false`), never moves directories (`ignore_dirs = true`), refuses bare drive roots (`C:\`), Windows system directories (`WINDIR`, `ProgramFiles`, `ProgramFiles(x86)`, `ProgramData`), its own state directory, and any user-defined `protected_roots`.
 - **100% local & zero telemetry.** No network requests, no cloud services, no analytics, no auto-enabled Windows Startup entry.
 
@@ -24,7 +24,7 @@ Temp-folder rescue (`rescue_temp = false`) is also off by default. When opted in
 
 ## General-Purpose Sorting
 
-Edit `%APPDATA%\Butler\rules.toml` (Butler hot-reloads valid changes on save and safely keeps the previous config if a save has a syntax error). See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for the complete schema and recipes.
+Edit `%APPDATA%\ButlerWin\rules.toml` (Butler hot-reloads valid changes on save and safely keeps the previous config if a save has a syntax error). See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for the complete schema and recipes.
 
 - **Portable path tokens:** `{HOME}`, `{DOWNLOADS}`, `{DESKTOP}`, `{DOCUMENTS}`.
 - **Custom rules (`[[rules]]`):** Whole-word, case-insensitive keyword and optional extension matching. First match wins (after all safety shields and allowlists).
@@ -39,7 +39,7 @@ Edit `%APPDATA%\Butler\rules.toml` (Butler hot-reloads valid changes on save and
 - **Recent Moves:** Click any move or batch to undo it.
 - **Not Sorted / Preview:** Shows previewed moves or files left in place with their reason.
 - **Sweep Desktop Now:** Enabled only when Desktop sorting is opted in. Never touches Downloads.
-- **Start with Windows:** Strictly opt-in toggle for `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Butler` (disabled automatically when `BUTLER_HOME` is set).
+- **Start with Windows:** Strictly opt-in toggle for `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\ButlerWin` (disabled automatically when `BUTLER_WIN_HOME` is set).
 
 ## CLI Commands
 
@@ -54,7 +54,11 @@ butler.exe --preview                    # Print a read-only sorting preview
 butler.exe --undo                       # Undo the most recent batch of moves
 ```
 
-Set `BUTLER_HOME` to isolate configuration, journal, logs, preview output, and the single-instance mutex inside a test directory.
+Set `BUTLER_WIN_HOME` to isolate configuration, journal, logs, preview output, and the single-instance mutex inside a test directory.
+
+**Side-by-side installations:** ButlerWin uses its own state directory, named mutex and Windows Startup entry. It never imports legacy Butler settings or journals; the legacy environment override is ignored. The public state starts safely in Preview Mode. Never enable live sorting in both against overlapping folders.
+
+Sandbox path tokens resolve to a sibling state-directory.fixtures tree, not personal Windows folders. Create synthetic Downloads/Desktop/Documents directories there as needed.
 
 ## Building & Testing
 

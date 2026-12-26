@@ -121,7 +121,7 @@ impl TrayModel {
 
     pub fn status_text(&self) -> String {
         let mode = if self.dry_run { "Preview Mode" } else { "Live" };
-        let prefix = if self.paused { "Butler (PAUSED)" } else { "Butler" };
+        let prefix = if self.paused { "ButlerWin (PAUSED)" } else { "ButlerWin" };
         if !self.missing.is_empty() {
             format!("{prefix} — Not watching: {}", self.missing.join(", "))
         } else if let Some(profile) = &self.active_profile {
@@ -133,7 +133,7 @@ impl TrayModel {
 
     pub fn tooltip_text(&self, info: Option<&str>) -> String {
         let raw = match info {
-            Some(msg) if !msg.is_empty() => format!("Butler — {msg}"),
+            Some(msg) if !msg.is_empty() => format!("ButlerWin — {msg}"),
             _ => self.status_text(),
         };
         raw.chars().take(120).collect()
@@ -173,13 +173,14 @@ impl TrayModel {
              Enabled folders: {list}\n\
              - Downloads wait for the configured cooldown (3 hours by default).\n\
              - Partial/locked files are skipped automatically.\n\
-             - Files are never overwritten and every move can be undone."
+             - Files are never overwritten and every move can be undone.\n\
+             - Do not enable live sorting on folders already managed by another organizer."
         ))
     }
 
     pub fn first_run_balloon_text(&self) -> Option<&'static str> {
         self.dry_run.then_some(
-            "Butler is running in Preview Mode. No files will move until you click Enable Live Sorting in the tray menu.",
+            "ButlerWin is running in Preview Mode. No files will move until you click Enable Live Sorting in the tray menu.",
         )
     }
 

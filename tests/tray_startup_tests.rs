@@ -164,7 +164,7 @@ fn first_run_worker_starts_in_preview_logs_and_honors_3h_cooldown_after_opt_in()
 fn tray_model_state_matrix_labels_prompts_and_icon_pixels() {
     let mut m = TrayModel::new(vec![], true, vec!["Downloads".into()], true, false);
     assert_eq!(m.icon_kind(), TrayIconKind::Preview);
-    assert_eq!(m.status_text(), "Butler — Preview Mode");
+    assert_eq!(m.status_text(), "ButlerWin — Preview Mode");
     assert_eq!(m.mode_toggle_label(), "Enable Live Sorting...");
     assert!(!m.sweep_desktop_enabled());
     assert!(!m.profile_menu_enabled());

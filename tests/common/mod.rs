@@ -35,7 +35,7 @@ impl Sandbox {
             desktop: root.join("Desktop"),
             documents: root.join("Documents"),
             vault: root.join("ProtectedVault"),
-            app: AppPaths::in_dir(root.join("AppData").join("Butler")),
+            app: AppPaths::in_dir(root.join("AppData").join("ButlerWin")),
             root,
             _tmp: tmp,
         };

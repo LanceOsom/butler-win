@@ -27,7 +27,7 @@ fn cli_init_check_config_and_never_overwrites() {
     for preset in ["minimal", "standard", "organized"] {
         let s = Sandbox::new();
         let init = Command::new(bin())
-            .env("BUTLER_HOME", &s.app.dir)
+            .env("BUTLER_WIN_HOME", &s.app.dir)
             .args(["--init", "--preset", preset])
             .output()
             .unwrap();
@@ -36,14 +36,14 @@ fn cli_init_check_config_and_never_overwrites() {
 
         // Second --init must refuse to overwrite.
         let second = Command::new(bin())
-            .env("BUTLER_HOME", &s.app.dir)
+            .env("BUTLER_WIN_HOME", &s.app.dir)
             .args(["--init", "--preset", preset])
             .output()
             .unwrap();
         assert!(!second.status.success(), "second --init must refuse overwrite");
 
         let check = Command::new(bin())
-            .env("BUTLER_HOME", &s.app.dir)
+            .env("BUTLER_WIN_HOME", &s.app.dir)
             .arg("--check-config")
             .output()
             .unwrap();
@@ -60,7 +60,7 @@ fn cli_check_config_rejects_invalid_toml_and_preview_moves_nothing() {
     fs::write(&s.app.rules, "[[folders]\nbad = true").unwrap();
 
     let bad = Command::new(bin())
-        .env("BUTLER_HOME", &s.app.dir)
+        .env("BUTLER_WIN_HOME", &s.app.dir)
         .arg("--check-config")
         .output()
         .unwrap();
@@ -74,7 +74,7 @@ fn cli_check_config_rejects_invalid_toml_and_preview_moves_nothing() {
     let waiting = s.touch(&s.downloads, "new.zip", "zip");
 
     let prev = Command::new(bin())
-        .env("BUTLER_HOME", &s.app.dir)
+        .env("BUTLER_WIN_HOME", &s.app.dir)
         .args(["--preview", "--config", &tp(&cfg_path)])
         .output()
         .unwrap();
@@ -96,7 +96,7 @@ fn cli_undo_restores_latest_batch_in_sandbox() {
     drop(e);
 
     let undo = Command::new(bin())
-        .env("BUTLER_HOME", &s.app.dir)
+        .env("BUTLER_WIN_HOME", &s.app.dir)
         .arg("--undo")
         .output()
         .unwrap();
@@ -118,12 +118,12 @@ fn cli_undo_refuses_to_race_with_running_instance_mutex() {
     assert!(!src.exists());
     drop(e);
 
-    // Hold the sandboxed mutex simulating a running Butler instance for this BUTLER_HOME.
+    // Hold the sandboxed mutex simulating a running Butler instance for this BUTLER_WIN_HOME.
     let mname = mutex_name_for(&s.app.dir, true);
     let guard = SingleInstanceGuard::acquire(&mname).expect("acquire sandbox mutex");
 
     let blocked = Command::new(bin())
-        .env("BUTLER_HOME", &s.app.dir)
+        .env("BUTLER_WIN_HOME", &s.app.dir)
         .arg("--undo")
         .output()
         .unwrap();
@@ -135,7 +135,7 @@ fn cli_undo_refuses_to_race_with_running_instance_mutex() {
     // Once the running instance exits, --undo succeeds cleanly.
     drop(guard);
     let ok = Command::new(bin())
-        .env("BUTLER_HOME", &s.app.dir)
+        .env("BUTLER_WIN_HOME", &s.app.dir)
         .arg("--undo")
         .output()
         .unwrap();

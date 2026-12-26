@@ -10,11 +10,12 @@ Butler organizes local files automatically, so filesystem safety is its highest 
 - **Non-recursive watching:** `recursive = true` and `ignore_dirs = false` are rejected during config validation.
 - **Safe first-run defaults:** `dry_run = true`, `rescue_temp = false`, Desktop disabled, Documents disabled, Downloads 3-hour cooldown.
 - **Crash-safe journaling:** Move intent is flushed to `journal.jsonl` with `sync_data()` before every rename or cross-volume copy.
-- **Sandboxed testing:** Setting `BUTLER_HOME` isolates config, journal, logs, temp rescue path, and the single-instance mutex, and disables Windows Startup registry edits.
+- **Side-by-side identity:** Public configuration, journals, the startup value and the single-instance mutex are distinct; legacy settings are never imported. Do not enable live sorting on overlapping folders in multiple organizers.
+- **Sandboxed testing:** Setting `BUTLER_WIN_HOME` isolates config, journal, logs, temp rescue path, and the single-instance mutex, and disables Windows Startup registry edits.
 
 ## Reporting a Vulnerability
 
-Please report any safety bug (unexpected move, overwrite, symlink escape, or lock bypass) privately via a security advisory or issue tracker on the public repository once published. Include:
+Please report any safety bug (unexpected move, overwrite, symlink escape, or lock bypass) privately using [GitHub's private vulnerability reporting](https://github.com/LanceOsom/butler-win/security/advisories/new) once enabled by the maintainer. Do not post vulnerabilities or personal data in public issues. If private reporting is not yet available, wait for the maintainer's private reporting channel. Include:
 
 1. Butler version (`butler --version`)
 2. Windows version and filesystem (NTFS / exFAT / network share)

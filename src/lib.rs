@@ -5,6 +5,7 @@ pub mod autostart;
 pub mod cli;
 pub mod config;
 pub mod engine;
+pub mod identity;
 pub mod instance;
 pub mod journal;
 pub mod mover;
