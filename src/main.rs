@@ -32,14 +32,30 @@ fn message_box(text: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING, MB_OK};
     let t = wide(std::ffi::OsStr::new(text));
     let c = wide(std::ffi::OsStr::new("ButlerWin"));
-    unsafe { MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), MB_OK | MB_ICONWARNING) };
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            t.as_ptr(),
+            c.as_ptr(),
+            MB_OK | MB_ICONWARNING,
+        )
+    };
 }
 
 fn confirm_box(text: &str) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONINFORMATION, MB_YESNO};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONINFORMATION, MB_YESNO,
+    };
     let t = wide(std::ffi::OsStr::new(text));
     let c = wide(std::ffi::OsStr::new("Butler — Enable Live Sorting"));
-    unsafe { MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), MB_YESNO | MB_ICONINFORMATION | MB_DEFBUTTON2) == IDYES }
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            t.as_ptr(),
+            c.as_ptr(),
+            MB_YESNO | MB_ICONINFORMATION | MB_DEFBUTTON2,
+        ) == IDYES
+    }
 }
 
 fn open_in_default_app(path: &Path) {
@@ -48,16 +64,28 @@ fn open_in_default_app(path: &Path) {
     let verb = wide(std::ffi::OsStr::new("open"));
     let file = wide(path.as_os_str());
     unsafe {
-        ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL)
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
     };
 }
 
 /// Show a one-shot informational Windows balloon next to the tray icon.
 fn balloon_info(icon: &TrayIcon, text: &str) {
-    use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NIF_INFO, NIIF_INFO, NIM_MODIFY, NOTIFYICONDATAW};
+    use windows_sys::Win32::UI::Shell::{
+        Shell_NotifyIconW, NIF_INFO, NIIF_INFO, NIM_MODIFY, NOTIFYICONDATAW,
+    };
     fn put(to: &mut [u16], s: &str) {
         let last = to.len() - 1;
-        to[..last].iter_mut().zip(s.encode_utf16()).for_each(|(t, c)| *t = c);
+        to[..last]
+            .iter_mut()
+            .zip(s.encode_utf16())
+            .for_each(|(t, c)| *t = c);
     }
     // SAFETY: plain-data struct valid when zeroed, which also NUL-terminates string buffers.
     let mut n: NOTIFYICONDATAW = unsafe { std::mem::zeroed() };
@@ -120,7 +148,12 @@ impl Tray {
             ],
         )
         .expect("pause menu");
-        let sweep_desktop = MenuItem::with_id("sweep", "Sweep Desktop Now", model.sweep_desktop_enabled(), None);
+        let sweep_desktop = MenuItem::with_id(
+            "sweep",
+            "Sweep Desktop Now",
+            model.sweep_desktop_enabled(),
+            None,
+        );
         let recent_menu = Submenu::new("Recent Moves (click to undo)", false);
         let not_sorted_menu = Submenu::new("Not Sorted / Preview", false);
         let autostart_item = CheckMenuItem::with_id(
@@ -179,10 +212,13 @@ impl Tray {
     fn sync_ui(&self) {
         self.status.set_text(self.model.status_text());
         self.mode_toggle.set_text(self.model.mode_toggle_label());
-        self.sweep_desktop.set_enabled(self.model.sweep_desktop_enabled());
+        self.sweep_desktop
+            .set_enabled(self.model.sweep_desktop_enabled());
         self.resume_item.set_enabled(self.model.paused);
-        self.autostart_item.set_enabled(self.model.autostart_menu_enabled());
-        self.autostart_item.set_checked(self.model.autostart_enabled);
+        self.autostart_item
+            .set_enabled(self.model.autostart_menu_enabled());
+        self.autostart_item
+            .set_checked(self.model.autostart_enabled);
         let _ = self.icon.set_icon(Some(make_icon(self.model.icon_kind())));
     }
 
@@ -235,7 +271,11 @@ impl Tray {
     }
 }
 
-fn shut_down(tx: &Sender<Msg>, handle: &mut Option<std::thread::JoinHandle<()>>, tray: &mut Option<Tray>) {
+fn shut_down(
+    tx: &Sender<Msg>,
+    handle: &mut Option<std::thread::JoinHandle<()>>,
+    tray: &mut Option<Tray>,
+) {
     MenuEvent::set_event_handler(None);
     if let Some(h) = handle.take() {
         let _ = tx.send(Msg::Cmd(Cmd::Quit));
@@ -264,7 +304,10 @@ fn main() {
         Ok(res) => res,
         Err(e) => {
             log_line(&paths, &format!("startup config error: {e}"));
-            message_box(&format!("Butler could not load {}:\n\n{e}", paths.rules.display()));
+            message_box(&format!(
+                "Butler could not load {}:\n\n{e}",
+                paths.rules.display()
+            ));
             if paths.rules.exists() {
                 open_in_default_app(&paths.rules);
             }
@@ -273,7 +316,12 @@ fn main() {
     };
     let initial_profiles: Vec<String> = cfg.profiles.iter().map(|p| p.name.clone()).collect();
     let initial_dry_run = cfg.general.dry_run;
-    let initial_enabled: Vec<String> = cfg.folders.iter().filter(|f| f.enabled).map(|f| f.name.clone()).collect();
+    let initial_enabled: Vec<String> = cfg
+        .folders
+        .iter()
+        .filter(|f| f.enabled)
+        .map(|f| f.name.clone())
+        .collect();
     let sandboxed = paths.is_sandboxed;
     let initial_autostart = std::env::current_exe()
         .map(|exe| autostart::is_enabled_for(&exe, sandboxed))
@@ -295,7 +343,10 @@ fn main() {
         Ok(w) => w,
         Err(e) => {
             log_line(&paths, &format!("startup journal error: {e}"));
-            message_box(&format!("Butler could not open {}:\n\n{e}", paths.journal.display()));
+            message_box(&format!(
+                "Butler could not open {}:\n\n{e}",
+                paths.journal.display()
+            ));
             return;
         }
     };
@@ -334,7 +385,12 @@ fn main() {
                     Status::Info(msg) => {
                         let _ = t.icon.set_tooltip(Some(t.model.tooltip_text(Some(&msg))));
                     }
-                    Status::Config { profiles, active, dry_run, enabled_folders } => {
+                    Status::Config {
+                        profiles,
+                        active,
+                        dry_run,
+                        enabled_folders,
+                    } => {
                         t.model.dry_run = dry_run;
                         t.model.enabled_folders = enabled_folders;
                         t.set_profiles(&profiles, active);
@@ -352,7 +408,8 @@ fn main() {
                     "toggle_mode" => {
                         let currently_dry = tray.as_ref().is_some_and(|t| t.model.dry_run);
                         if currently_dry {
-                            let prompt = tray.as_ref().map(|t| t.model.confirm_enable_live_prompt());
+                            let prompt =
+                                tray.as_ref().map(|t| t.model.confirm_enable_live_prompt());
                             match prompt {
                                 Some(ConfirmLivePrompt::Ready(msg)) if confirm_box(&msg) => {
                                     send(Cmd::SetDryRun(false));
@@ -384,7 +441,9 @@ fn main() {
                                         t.sync_ui();
                                     }
                                 }
-                                Err(err) => message_box(&format!("Could not update Windows Startup:\n\n{err}")),
+                                Err(err) => message_box(&format!(
+                                    "Could not update Windows Startup:\n\n{err}"
+                                )),
                             }
                         }
                     }
@@ -398,7 +457,9 @@ fn main() {
                     _ => {
                         if let Some(b) = id.strip_prefix("undo:").and_then(|b| b.parse().ok()) {
                             send(Cmd::UndoBatch(b));
-                        } else if let Some(dir) = id.strip_prefix("show:").and_then(|p| Path::new(p).parent()) {
+                        } else if let Some(dir) =
+                            id.strip_prefix("show:").and_then(|p| Path::new(p).parent())
+                        {
                             open_in_default_app(dir);
                         } else if let Some(name) = id.strip_prefix("profile:") {
                             let name = (!name.is_empty()).then(|| name.to_string());

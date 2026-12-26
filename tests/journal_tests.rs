@@ -34,14 +34,21 @@ fn crash_recovery_resolves_intent_lines_and_discards_stale_parts() {
     fs::create_dir_all(&s.app.dir).unwrap();
     let mut f = fs::File::create(&s.app.journal).unwrap();
     let mut line = |v: serde_json::Value| writeln!(f, "{v}").unwrap();
-    line(serde_json::json!({"ev":"begin","id":1,"time":"2026-12-01T12:00:00+00:00","kind":"Single"}));
+    line(
+        serde_json::json!({"ev":"begin","id":1,"time":"2026-12-01T12:00:00+00:00","kind":"Single"}),
+    );
     line(serde_json::json!({"ev":"intent","id":1,"src":moved_src,"dst":moved_dst}));
-    line(serde_json::json!({"ev":"begin","id":2,"time":"2026-12-01T12:01:00+00:00","kind":"Single"}));
+    line(
+        serde_json::json!({"ev":"begin","id":2,"time":"2026-12-01T12:01:00+00:00","kind":"Single"}),
+    );
     line(serde_json::json!({"ev":"intent","id":2,"src":stuck_src,"dst":stuck_dst}));
     drop(f);
 
     let mut j = Journal::open(&s.app).unwrap();
-    assert!(!part_path(&stuck_dst).exists(), "stale .butler.part must be cleaned up");
+    assert!(
+        !part_path(&stuck_dst).exists(),
+        "stale .butler.part must be cleaned up"
+    );
     assert!(stuck_src.exists());
     let recent = j.recent(10);
     assert_eq!(recent.len(), 1);
@@ -53,11 +60,19 @@ fn crash_recovery_resolves_intent_lines_and_discards_stale_parts() {
 fn corrupt_tail_and_legacy_undo_import_work_cleanly() {
     let s = Sandbox::new();
     let one = s.touch(&s.downloads, "one.zip", "ONE");
-    sort(&mut Journal::open(&s.app).unwrap(), &one, &s.root.join("sorted"));
+    sort(
+        &mut Journal::open(&s.app).unwrap(),
+        &one,
+        &s.root.join("sorted"),
+    );
 
     // Corrupt trailing line without newline.
-    let mut f = fs::OpenOptions::new().append(true).open(&s.app.journal).unwrap();
-    f.write_all(b"\xff\xfeINVALID\n{not json\n{\"ev\":\"begin\",\"trunc").unwrap();
+    let mut f = fs::OpenOptions::new()
+        .append(true)
+        .open(&s.app.journal)
+        .unwrap();
+    f.write_all(b"\xff\xfeINVALID\n{not json\n{\"ev\":\"begin\",\"trunc")
+        .unwrap();
     drop(f);
 
     // Write legacy undo.jsonl for one-time import.
@@ -74,7 +89,10 @@ fn corrupt_tail_and_legacy_undo_import_work_cleanly() {
     .unwrap();
 
     let mut j = Journal::open(&s.app).unwrap();
-    assert!(!s.app.undo.exists(), "legacy undo.jsonl should be renamed after import");
+    assert!(
+        !s.app.undo.exists(),
+        "legacy undo.jsonl should be renamed after import"
+    );
     assert!(s.app.dir.join("undo.jsonl.imported").exists());
     let two = s.touch(&s.downloads, "two.zip", "TWO");
     sort(&mut j, &two, &s.root.join("sorted"));

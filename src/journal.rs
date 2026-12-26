@@ -4,8 +4,8 @@
 
 use crate::config::{norm_path, AppPaths};
 use crate::mover::{
-    check_forward, discard, has_parent_traversal, is_reparse_point, is_unlocked, numbered_name, part_path,
-    rename_no_replace, validate_single_name,
+    check_forward, discard, has_parent_traversal, is_reparse_point, is_unlocked, numbered_name,
+    part_path, rename_no_replace, validate_single_name,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -61,14 +61,39 @@ pub struct UndoReport {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "ev", rename_all = "snake_case")]
 enum Ev {
-    Begin { id: BatchId, time: String, kind: BatchKind },
-    Intent { id: BatchId, src: PathBuf, dst: PathBuf },
-    Moved { id: BatchId, src: PathBuf, dst: PathBuf },
-    Failed { id: BatchId },
-    Finish { id: BatchId },
-    Restored { id: BatchId, dst: PathBuf },
-    Undone { id: BatchId },
-    LeaveAlone { path: PathBuf, len: u64, mtime: u64 },
+    Begin {
+        id: BatchId,
+        time: String,
+        kind: BatchKind,
+    },
+    Intent {
+        id: BatchId,
+        src: PathBuf,
+        dst: PathBuf,
+    },
+    Moved {
+        id: BatchId,
+        src: PathBuf,
+        dst: PathBuf,
+    },
+    Failed {
+        id: BatchId,
+    },
+    Finish {
+        id: BatchId,
+    },
+    Restored {
+        id: BatchId,
+        dst: PathBuf,
+    },
+    Undone {
+        id: BatchId,
+    },
+    LeaveAlone {
+        path: PathBuf,
+        len: u64,
+        mtime: u64,
+    },
 }
 
 /// Legacy undo log format supported for one-time import.
@@ -106,7 +131,9 @@ fn exists(p: &Path) -> bool {
 }
 
 fn lines<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> impl Iterator<Item = T> + '_ {
-    bytes.split(|&b| b == b'\n').filter_map(|l| serde_json::from_slice(l).ok())
+    bytes
+        .split(|&b| b == b'\n')
+        .filter_map(|l| serde_json::from_slice(l).ok())
 }
 
 fn encode(evs: &[Ev]) -> io::Result<Vec<u8>> {
@@ -144,7 +171,10 @@ impl Journal {
         }
         j.recover()?;
         j.import(&paths.undo)?;
-        if std::fs::metadata(&j.path).map(|m| m.len() > COMPACT_BYTES).unwrap_or(false) {
+        if std::fs::metadata(&j.path)
+            .map(|m| m.len() > COMPACT_BYTES)
+            .unwrap_or(false)
+        {
             j.compact()?;
         }
         Ok(j)
@@ -158,7 +188,13 @@ impl Journal {
         match ev {
             Ev::Begin { id, time, kind } => {
                 self.next_id = self.next_id.max(id + 1);
-                self.batches.push(Batch { id, time, kind, state: BatchState::Open, moves: Vec::new() });
+                self.batches.push(Batch {
+                    id,
+                    time,
+                    kind,
+                    state: BatchState::Open,
+                    moves: Vec::new(),
+                });
             }
             Ev::Intent { id, src, dst } if valid(&src) && valid(&dst) => {
                 self.pending.insert(id, MoveRec { src, dst });
@@ -195,7 +231,10 @@ impl Journal {
     }
 
     fn append_raw(&self, bytes: &[u8]) -> io::Result<()> {
-        let mut f = OpenOptions::new().create(true).append(true).open(&self.path)?;
+        let mut f = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)?;
         f.write_all(bytes)?;
         f.sync_data()
     }
@@ -214,13 +253,21 @@ impl Journal {
                 discard(&part_path(&m.dst));
                 evs.push(Ev::Failed { id });
             } else if exists(&m.dst) {
-                evs.push(Ev::Moved { id, src: m.src.clone(), dst: m.dst.clone() });
+                evs.push(Ev::Moved {
+                    id,
+                    src: m.src.clone(),
+                    dst: m.dst.clone(),
+                });
             } else {
                 continue; // drive not mounted: decide on a later start
             }
             evs.push(Ev::Finish { id });
         }
-        for b in self.batches.iter().filter(|b| b.state == BatchState::Open && !self.pending.contains_key(&b.id)) {
+        for b in self
+            .batches
+            .iter()
+            .filter(|b| b.state == BatchState::Open && !self.pending.contains_key(&b.id))
+        {
             evs.push(Ev::Finish { id: b.id });
         }
         if evs.is_empty() {
@@ -236,9 +283,19 @@ impl Journal {
             Err(e) => return Err(e),
         };
         let mut evs = Vec::new();
-        for (id, e) in (self.next_id..).zip(lines::<OldEntry>(&bytes).filter(|e| valid(&e.src) && valid(&e.dst))) {
-            evs.push(Ev::Begin { id, time: e.timestamp, kind: BatchKind::Imported });
-            evs.push(Ev::Moved { id, src: e.src, dst: e.dst });
+        for (id, e) in (self.next_id..)
+            .zip(lines::<OldEntry>(&bytes).filter(|e| valid(&e.src) && valid(&e.dst)))
+        {
+            evs.push(Ev::Begin {
+                id,
+                time: e.timestamp,
+                kind: BatchKind::Imported,
+            });
+            evs.push(Ev::Moved {
+                id,
+                src: e.src,
+                dst: e.dst,
+            });
             evs.push(Ev::Finish { id });
         }
         if !evs.is_empty() {
@@ -252,8 +309,11 @@ impl Journal {
     fn compact(&mut self) -> io::Result<()> {
         let cutoff = chrono::Local::now() - chrono::Duration::days(KEEP_DAYS);
         self.batches.retain(|b| {
-            let recent = chrono::DateTime::parse_from_rfc3339(&b.time).map(|t| t >= cutoff).unwrap_or(false);
-            b.state == BatchState::Open || (recent && b.state == BatchState::Done && !b.moves.is_empty())
+            let recent = chrono::DateTime::parse_from_rfc3339(&b.time)
+                .map(|t| t >= cutoff)
+                .unwrap_or(false);
+            b.state == BatchState::Open
+                || (recent && b.state == BatchState::Done && !b.moves.is_empty())
         });
         // Forget files that changed or disappeared, while keeping entries for offline drives.
         self.left_alone.retain(|_, (p, len, mtime)| {
@@ -262,15 +322,31 @@ impl Journal {
         let mut evs = Vec::new();
         for b in &self.batches {
             let id = b.id;
-            evs.push(Ev::Begin { id, time: b.time.clone(), kind: b.kind });
-            evs.extend(b.moves.iter().map(|m| Ev::Moved { id, src: m.src.clone(), dst: m.dst.clone() }));
+            evs.push(Ev::Begin {
+                id,
+                time: b.time.clone(),
+                kind: b.kind,
+            });
+            evs.extend(b.moves.iter().map(|m| Ev::Moved {
+                id,
+                src: m.src.clone(),
+                dst: m.dst.clone(),
+            }));
             match self.pending.get(&id) {
-                Some(m) => evs.push(Ev::Intent { id, src: m.src.clone(), dst: m.dst.clone() }),
+                Some(m) => evs.push(Ev::Intent {
+                    id,
+                    src: m.src.clone(),
+                    dst: m.dst.clone(),
+                }),
                 None => evs.push(Ev::Finish { id }),
             }
         }
         for (path, len, mtime) in self.left_alone.values() {
-            evs.push(Ev::LeaveAlone { path: path.clone(), len: *len, mtime: *mtime });
+            evs.push(Ev::LeaveAlone {
+                path: path.clone(),
+                len: *len,
+                mtime: *mtime,
+            });
         }
         let mut tmp = self.path.as_os_str().to_os_string();
         tmp.push(".tmp");
@@ -285,13 +361,23 @@ impl Journal {
     /// Start a batch. Nothing is written until its first move.
     pub fn begin(&mut self, kind: BatchKind) -> BatchId {
         let id = self.next_id;
-        self.apply(Ev::Begin { id, time: chrono::Local::now().to_rfc3339(), kind });
+        self.apply(Ev::Begin {
+            id,
+            time: chrono::Local::now().to_rfc3339(),
+            kind,
+        });
         self.unwritten.insert(id);
         id
     }
 
     /// Move `src` into `dest_dir` without ever overwriting, journaling intent first.
-    pub fn move_file(&mut self, id: BatchId, src: &Path, dest_dir: &Path, protected: &[PathBuf]) -> io::Result<PathBuf> {
+    pub fn move_file(
+        &mut self,
+        id: BatchId,
+        src: &Path,
+        dest_dir: &Path,
+        protected: &[PathBuf],
+    ) -> io::Result<PathBuf> {
         check_forward(src, protected)?;
         let name = src
             .file_name()
@@ -308,7 +394,11 @@ impl Journal {
             self.intend(id, src, &dst)?;
             match rename_no_replace(src, &dst) {
                 Ok(true) => {
-                    let ev = Ev::Moved { id, src: src.to_path_buf(), dst: dst.clone() };
+                    let ev = Ev::Moved {
+                        id,
+                        src: src.to_path_buf(),
+                        dst: dst.clone(),
+                    };
                     let _ = encode(std::slice::from_ref(&ev)).and_then(|b| self.append_raw(&b));
                     self.apply(ev);
                     return Ok(dst);
@@ -327,13 +417,29 @@ impl Journal {
     fn intend(&mut self, id: BatchId, src: &Path, dst: &Path) -> io::Result<()> {
         let mut evs = Vec::new();
         if self.unwritten.contains(&id) {
-            let b = self.batch(id).ok_or_else(|| io::Error::other("unknown batch"))?;
-            evs.push(Ev::Begin { id, time: b.time.clone(), kind: b.kind });
+            let b = self
+                .batch(id)
+                .ok_or_else(|| io::Error::other("unknown batch"))?;
+            evs.push(Ev::Begin {
+                id,
+                time: b.time.clone(),
+                kind: b.kind,
+            });
         }
-        evs.push(Ev::Intent { id, src: src.to_path_buf(), dst: dst.to_path_buf() });
+        evs.push(Ev::Intent {
+            id,
+            src: src.to_path_buf(),
+            dst: dst.to_path_buf(),
+        });
         self.append_raw(&encode(&evs)?)?;
         self.unwritten.remove(&id);
-        self.pending.insert(id, MoveRec { src: src.to_path_buf(), dst: dst.to_path_buf() });
+        self.pending.insert(
+            id,
+            MoveRec {
+                src: src.to_path_buf(),
+                dst: dst.to_path_buf(),
+            },
+        );
         Ok(())
     }
 
@@ -368,16 +474,32 @@ impl Journal {
         for m in moves.iter().rev() {
             match restore(m) {
                 Ok(true) => {
-                    let mut evs = vec![Ev::Restored { id, dst: m.dst.clone() }];
+                    let mut evs = vec![Ev::Restored {
+                        id,
+                        dst: m.dst.clone(),
+                    }];
                     if let Some((len, mtime)) = stamp(&m.src) {
-                        evs.push(Ev::LeaveAlone { path: m.src.clone(), len, mtime });
+                        evs.push(Ev::LeaveAlone {
+                            path: m.src.clone(),
+                            len,
+                            mtime,
+                        });
                     }
-                    self.write(evs).map_err(|e| format!("restored, but the journal could not be written: {e}"))?;
+                    self.write(evs).map_err(|e| {
+                        format!("restored, but the journal could not be written: {e}")
+                    })?;
                     report.restored.push(m.src.clone());
                 }
                 Ok(false) => {
-                    problems.push(format!("'{}' no longer exists — entry dropped", m.dst.display()));
-                    self.write(vec![Ev::Restored { id, dst: m.dst.clone() }]).map_err(|e| e.to_string())?;
+                    problems.push(format!(
+                        "'{}' no longer exists — entry dropped",
+                        m.dst.display()
+                    ));
+                    self.write(vec![Ev::Restored {
+                        id,
+                        dst: m.dst.clone(),
+                    }])
+                    .map_err(|e| e.to_string())?;
                 }
                 Err(e) => {
                     problems.push(e.clone());
@@ -386,7 +508,8 @@ impl Journal {
             }
         }
         if report.blocked.is_empty() {
-            self.write(vec![Ev::Undone { id }]).map_err(|e| e.to_string())?;
+            self.write(vec![Ev::Undone { id }])
+                .map_err(|e| e.to_string())?;
         }
         if report.restored.is_empty() {
             return Err(problems.join("; "));
@@ -400,7 +523,9 @@ impl Journal {
             .batches
             .iter()
             .rev()
-            .find(|b| b.state == BatchState::Done && !b.moves.is_empty() && !self.tried.contains(&b.id))
+            .find(|b| {
+                b.state == BatchState::Done && !b.moves.is_empty() && !self.tried.contains(&b.id)
+            })
             .map(|b| b.id);
         if next.is_none() {
             self.tried.clear();
@@ -423,7 +548,9 @@ impl Journal {
 
     /// True for a file Undo restored, until it is renamed or modified.
     pub fn is_left_alone(&self, p: &Path) -> bool {
-        self.left_alone.get(&norm_path(p)).is_some_and(|(_, len, mtime)| stamp(p) == Some((*len, *mtime)))
+        self.left_alone
+            .get(&norm_path(p))
+            .is_some_and(|(_, len, mtime)| stamp(p) == Some((*len, *mtime)))
     }
 }
 
@@ -431,29 +558,44 @@ fn restore(m: &MoveRec) -> Result<bool, String> {
     let (src, dst) = (&m.src, &m.dst);
     let meta = match std::fs::symlink_metadata(dst) {
         Ok(meta) => meta,
-        Err(e) if e.kind() == io::ErrorKind::NotFound && dst.ancestors().last().is_some_and(Path::exists) => {
+        Err(e)
+            if e.kind() == io::ErrorKind::NotFound
+                && dst.ancestors().last().is_some_and(Path::exists) =>
+        {
             return Ok(false)
         }
         Err(e) => return Err(format!("cannot inspect '{}': {e}", dst.display())),
     };
     if !meta.is_file() || is_reparse_point(dst) {
-        return Err(format!("refusing undo on non-regular or symlink file '{}'", dst.display()));
+        return Err(format!(
+            "refusing undo on non-regular or symlink file '{}'",
+            dst.display()
+        ));
     }
     let dir = src.parent().ok_or("bad src path")?;
     if !dir.exists() {
-        return Err(format!("original folder '{}' no longer exists (file left at '{}')", dir.display(), dst.display()));
+        return Err(format!(
+            "original folder '{}' no longer exists (file left at '{}')",
+            dir.display(),
+            dst.display()
+        ));
     }
     if is_reparse_point(dir) {
-        return Err(format!("refusing undo into symlink/junction directory '{}'", dir.display()));
+        return Err(format!(
+            "refusing undo into symlink/junction directory '{}'",
+            dir.display()
+        ));
     }
     if !is_unlocked(dst) {
         return Err(format!("file is currently in use: '{}'", dst.display()));
     }
     match rename_no_replace(dst, src) {
         Ok(true) => Ok(true),
-        Ok(false) => {
-            Err(format!("cannot restore: '{}' already exists (file left at '{}')", src.display(), dst.display()))
-        }
+        Ok(false) => Err(format!(
+            "cannot restore: '{}' already exists (file left at '{}')",
+            src.display(),
+            dst.display()
+        )),
         Err(e) => Err(e.to_string()),
     }
 }

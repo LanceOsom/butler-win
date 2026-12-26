@@ -23,10 +23,20 @@ impl KnownFolders {
         let downloads = dirs::download_dir().unwrap_or_else(|| home.join("Downloads"));
         let desktop = dirs::desktop_dir().unwrap_or_else(|| home.join("Desktop"));
         let documents = dirs::document_dir().unwrap_or_else(|| home.join("Documents"));
-        KnownFolders { home, downloads, desktop, documents }
+        KnownFolders {
+            home,
+            downloads,
+            desktop,
+            documents,
+        }
     }
 
-    pub fn from_paths(home: &Path, downloads: &Path, desktop: &Path, documents: &Path) -> KnownFolders {
+    pub fn from_paths(
+        home: &Path,
+        downloads: &Path,
+        desktop: &Path,
+        documents: &Path,
+    ) -> KnownFolders {
         KnownFolders {
             home: home.to_path_buf(),
             downloads: downloads.to_path_buf(),
@@ -55,7 +65,8 @@ pub struct AppPaths {
 impl AppPaths {
     /// New public state location; never inherits the older installation's state override.
     pub fn resolve() -> Result<AppPaths, String> {
-        let config_root = dirs::config_dir().ok_or("Windows configuration directory unavailable")?;
+        let config_root =
+            dirs::config_dir().ok_or("Windows configuration directory unavailable")?;
         let sandbox_dir = std::env::var_os(STATE_HOME_ENV)
             .filter(|v| !v.to_string_lossy().trim().is_empty())
             .map(PathBuf::from);
@@ -63,7 +74,10 @@ impl AppPaths {
     }
 
     /// Path-selection entry point used with synthetic roots in tests.
-    pub fn resolve_in_root(config_root: &Path, sandbox_dir: Option<&Path>) -> Result<AppPaths, String> {
+    pub fn resolve_in_root(
+        config_root: &Path,
+        sandbox_dir: Option<&Path>,
+    ) -> Result<AppPaths, String> {
         let legacy_dir = config_root.join(LEGACY_STATE_DIR_NAME);
         let public_dir = config_root.join(STATE_DIR_NAME);
         if let Some(dir) = sandbox_dir {
@@ -72,20 +86,30 @@ impl AppPaths {
                 || path_overlaps_root(&dir, &legacy_dir)
                 || path_overlaps_root(&dir, &public_dir)
             {
-                return Err("sandbox must be separate from both installation state directories".into());
+                return Err(
+                    "sandbox must be separate from both installation state directories".into(),
+                );
             }
             let paths = AppPaths::in_dir(dir);
             if path_overlaps_root(&paths.sandbox_folder_root(), &legacy_dir)
                 || path_overlaps_root(&paths.sandbox_folder_root(), &public_dir)
             {
-                return Err("sandbox fixture folders must be separate from installation state".into());
+                return Err(
+                    "sandbox fixture folders must be separate from installation state".into(),
+                );
             }
             return Ok(paths);
         }
         if path_overlaps_root(&public_dir, &legacy_dir) {
-            return Err("public state directory overlaps legacy installation; refusing to start".into());
+            return Err(
+                "public state directory overlaps legacy installation; refusing to start".into(),
+            );
         }
-        Ok(AppPaths { temp: std::env::temp_dir(), is_sandboxed: false, ..AppPaths::in_dir(public_dir) })
+        Ok(AppPaths {
+            temp: std::env::temp_dir(),
+            is_sandboxed: false,
+            ..AppPaths::in_dir(public_dir)
+        })
     }
 
     /// In a sandbox, portable tokens target a sibling fixture directory, never
@@ -101,7 +125,12 @@ impl AppPaths {
             return KnownFolders::current();
         }
         let home = self.sandbox_folder_root();
-        KnownFolders::from_paths(&home, &home.join("Downloads"), &home.join("Desktop"), &home.join("Documents"))
+        KnownFolders::from_paths(
+            &home,
+            &home.join("Downloads"),
+            &home.join("Desktop"),
+            &home.join("Documents"),
+        )
     }
 
     pub fn in_dir(dir: impl Into<PathBuf>) -> AppPaths {
@@ -277,8 +306,18 @@ fn sv(v: &[&str]) -> Vec<String> {
 }
 fn d_ignore_ext() -> Vec<String> {
     sv(&[
-        "crdownload", "part", "tmp", "temp", "opdownload", "download", "partial", "filepart",
-        "aria2", "bc!", "ut!", "!qb",
+        "crdownload",
+        "part",
+        "tmp",
+        "temp",
+        "opdownload",
+        "download",
+        "partial",
+        "filepart",
+        "aria2",
+        "bc!",
+        "ut!",
+        "!qb",
     ])
 }
 fn d_ignore_names() -> Vec<String> {
@@ -317,7 +356,13 @@ pub fn is_drive_root(p: &Path) -> bool {
 pub fn system_protected_roots() -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
-    for var in ["WINDIR", "SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"] {
+    for var in [
+        "WINDIR",
+        "SystemRoot",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramData",
+    ] {
         if let Some(val) = std::env::var_os(var).filter(|v| !v.is_empty()) {
             let p = PathBuf::from(val);
             if seen.insert(norm_path(&p)) {
@@ -332,7 +377,8 @@ pub fn system_protected_roots() -> Vec<PathBuf> {
 /// or Butler's own configuration directory.
 pub fn is_system_protected(path: &Path, app_dir: Option<&Path>) -> bool {
     let canon = std::fs::canonicalize(path).ok();
-    let check = |root: &Path| is_under(path, root) || canon.as_deref().is_some_and(|c| is_under(c, root));
+    let check =
+        |root: &Path| is_under(path, root) || canon.as_deref().is_some_and(|c| is_under(c, root));
     if system_protected_roots().iter().any(|r| check(r)) {
         return true;
     }
@@ -353,7 +399,9 @@ fn path_overlaps_root(path: &Path, root: &Path) -> bool {
         || is_under(root, path)
         || p_ref.is_some_and(|pc| is_under(pc, root) || is_under(root, pc))
         || r_ref.is_some_and(|rc| is_under(path, rc) || is_under(rc, path))
-        || p_ref.zip(r_ref).is_some_and(|(pc, rc)| is_under(pc, rc) || is_under(rc, pc))
+        || p_ref
+            .zip(r_ref)
+            .is_some_and(|(pc, rc)| is_under(pc, rc) || is_under(rc, pc))
 }
 
 fn tp(p: &Path) -> String {
@@ -376,7 +424,11 @@ impl Config {
         Self::parse_with_folders(text, &KnownFolders::current(), None)
     }
 
-    pub fn parse_with_folders(text: &str, known: &KnownFolders, app_dir: Option<&Path>) -> Result<Config, String> {
+    pub fn parse_with_folders(
+        text: &str,
+        known: &KnownFolders,
+        app_dir: Option<&Path>,
+    ) -> Result<Config, String> {
         let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
         let mut cfg: Config = toml::from_str(text).map_err(|e| e.to_string())?;
         cfg.expand_tokens(known);
@@ -413,9 +465,10 @@ impl Config {
             return true;
         }
         let canon = std::fs::canonicalize(path).ok();
-        self.general.protected_roots.iter().any(|root| {
-            is_under(path, root) || canon.as_deref().is_some_and(|c| is_under(c, root))
-        })
+        self.general
+            .protected_roots
+            .iter()
+            .any(|root| is_under(path, root) || canon.as_deref().is_some_and(|c| is_under(c, root)))
     }
 
     fn normalise(&mut self) {
@@ -427,7 +480,9 @@ impl Config {
             f.routes.values_mut().for_each(&n);
         }
         for r in &mut self.rules {
-            r.keywords.iter_mut().for_each(|k| *k = k.trim().to_lowercase());
+            r.keywords
+                .iter_mut()
+                .for_each(|k| *k = k.trim().to_lowercase());
             r.keywords.retain(|k| !k.is_empty());
             n(&mut r.extensions);
             r.extensions.retain(|e| !e.is_empty());
@@ -452,16 +507,26 @@ impl Config {
                 return Err(format!("duplicate folder name '{}'", f.name));
             }
             if f.recursive {
-                return Err(format!("folder '{}': recursive = true is not supported", f.name));
+                return Err(format!(
+                    "folder '{}': recursive = true is not supported",
+                    f.name
+                ));
             }
             if !f.ignore_dirs {
-                return Err(format!("folder '{}': ignore_dirs must be true (Butler never moves folders)", f.name));
+                return Err(format!(
+                    "folder '{}': ignore_dirs must be true (Butler never moves folders)",
+                    f.name
+                ));
             }
             if f.mode == Mode::Grace && !(f.grace_hours >= 0.0 && f.grace_hours.is_finite()) {
                 return Err(format!("folder '{}': grace_hours must be >= 0", f.name));
             }
             if is_drive_root(&f.path) {
-                return Err(format!("folder '{}': refusing to watch a bare drive root ({})", f.name, f.path.display()));
+                return Err(format!(
+                    "folder '{}': refusing to watch a bare drive root ({})",
+                    f.name,
+                    f.path.display()
+                ));
             }
             for root in &sys_roots {
                 if path_overlaps_root(&f.path, root) {
@@ -503,25 +568,40 @@ impl Config {
                 return Err(format!("duplicate profile name '{}'", p.name));
             }
             if is_drive_root(&p.root) {
-                return Err(format!("profile '{}': root cannot be a bare drive root", p.name));
+                return Err(format!(
+                    "profile '{}': root cannot be a bare drive root",
+                    p.name
+                ));
             }
         }
         for r in &self.rules {
             if r.keywords.is_empty() && r.extensions.is_empty() {
-                return Err(format!("rule '{}': specify at least one keyword or extension", r.name));
+                return Err(format!(
+                    "rule '{}': specify at least one keyword or extension",
+                    r.name
+                ));
             }
             if is_drive_root(&r.dest) {
-                return Err(format!("rule '{}': destination cannot be a bare drive root", r.name));
+                return Err(format!(
+                    "rule '{}': destination cannot be a bare drive root",
+                    r.name
+                ));
             }
             if is_system_protected(&r.dest, app_dir) {
-                return Err(format!("rule '{}': destination {} is a protected system directory", r.name, r.dest.display()));
+                return Err(format!(
+                    "rule '{}': destination {} is a protected system directory",
+                    r.name,
+                    r.dest.display()
+                ));
             }
         }
         Ok(())
     }
 
     pub fn profile(&self, name: &str) -> Option<&Profile> {
-        self.profiles.iter().find(|p| p.name.eq_ignore_ascii_case(name))
+        self.profiles
+            .iter()
+            .find(|p| p.name.eq_ignore_ascii_case(name))
     }
 
     /// Read and parse an existing `rules.toml` without ever recreating or overwriting it.
@@ -558,7 +638,9 @@ impl Config {
         let updated = set_dry_run_in_toml(&text, dry_run);
         // Validate before replacing the file on disk.
         let _ = Config::parse_with_folders(&updated, &paths.known_folders(), Some(&paths.dir))?;
-        let tmp = paths.rules.with_extension(format!("toml.tmp.{}", std::process::id()));
+        let tmp = paths
+            .rules
+            .with_extension(format!("toml.tmp.{}", std::process::id()));
         {
             let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
             if let Err(e) = f.write_all(updated.as_bytes()).and_then(|()| f.sync_all()) {
@@ -577,7 +659,11 @@ impl Config {
 
 /// Returns `Ok(true)` if the new file was placed, `Ok(false)` if it already existed and
 /// `fail_if_exists` is `false`.
-fn write_new_file_atomic(target: &Path, content: &str, fail_if_exists: bool) -> Result<bool, String> {
+fn write_new_file_atomic(
+    target: &Path,
+    content: &str,
+    fail_if_exists: bool,
+) -> Result<bool, String> {
     use std::io::Write;
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS};
@@ -597,8 +683,16 @@ fn write_new_file_atomic(target: &Path, content: &str, fail_if_exists: bool) -> 
             return Err(e.to_string());
         }
     }
-    let wsrc: Vec<u16> = tmp.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-    let wdst: Vec<u16> = target.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let wsrc: Vec<u16> = tmp
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let wdst: Vec<u16> = target
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     // SAFETY: both buffers are valid NUL-terminated UTF-16 strings that outlive the call.
     // Without MOVEFILE_REPLACE_EXISTING, an existing file is never overwritten.
     let ok = unsafe { MoveFileExW(wsrc.as_ptr(), wdst.as_ptr(), MOVEFILE_WRITE_THROUGH) };
@@ -621,7 +715,10 @@ pub fn set_dry_run_in_toml(text: &str, dry_run: bool) -> String {
     };
     let eol = if body.contains("\r\n") { "\r\n" } else { "\n" };
     let val = if dry_run { "true" } else { "false" };
-    let mut lines: Vec<String> = body.split('\n').map(|l| l.trim_end_matches('\r').to_string()).collect();
+    let mut lines: Vec<String> = body
+        .split('\n')
+        .map(|l| l.trim_end_matches('\r').to_string())
+        .collect();
 
     let mut section = String::new();
     let mut general_header: Option<usize> = None;
@@ -646,7 +743,11 @@ pub fn set_dry_run_in_toml(text: &str, dry_run: bool) -> String {
                     let after_eq = &line[eq + 1..];
                     let comment = after_eq.find('#').map(|i| {
                         let c = &after_eq[i..];
-                        let pad = if after_eq[..i].ends_with(' ') { "  " } else { " " };
+                        let pad = if after_eq[..i].ends_with(' ') {
+                            "  "
+                        } else {
+                            " "
+                        };
                         format!("{pad}{c}")
                     });
                     *line = format!("{indent}dry_run = {val}{}", comment.unwrap_or_default());
@@ -661,7 +762,11 @@ pub fn set_dry_run_in_toml(text: &str, dry_run: bool) -> String {
         return format!("{bom}{}", lines.join(eol));
     }
 
-    let mut out = vec!["[general]".to_string(), format!("dry_run = {val}"), String::new()];
+    let mut out = vec![
+        "[general]".to_string(),
+        format!("dry_run = {val}"),
+        String::new(),
+    ];
     out.extend(lines);
     format!("{bom}{}", out.join(eol))
 }
@@ -680,7 +785,12 @@ pub fn default_toml_for(downloads: &Path, desktop: &Path, documents: &Path) -> S
     default_toml_for_preset(Preset::Standard, downloads, desktop, documents)
 }
 
-pub fn default_toml_for_preset(preset: Preset, downloads: &Path, desktop: &Path, documents: &Path) -> String {
+pub fn default_toml_for_preset(
+    preset: Preset,
+    downloads: &Path,
+    desktop: &Path,
+    documents: &Path,
+) -> String {
     default_toml(preset)
         .replace("{DOWNLOADS}", &tp(downloads))
         .replace("{DESKTOP}", &tp(desktop))

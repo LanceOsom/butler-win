@@ -55,13 +55,26 @@ pub fn make_icon_rgba(kind: TrayIconKind) -> Vec<u8> {
 
 /// Truncates by Unicode scalar count and escapes `&` so Win32 menus never treat it as an accelerator.
 pub fn escape_menu_label(s: &str, max_chars: usize) -> String {
-    s.chars().take(max_chars).collect::<String>().replace('&', "&&")
+    s.chars()
+        .take(max_chars)
+        .collect::<String>()
+        .replace('&', "&&")
 }
 
 pub fn batch_label(b: &Batch) -> String {
-    let folder = |p: &Path| p.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy().into_owned();
+    let folder = |p: &Path| {
+        p.parent()
+            .and_then(Path::file_name)
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
     match b.moves.as_slice() {
-        [m] => format!("{}: {}", folder(&m.dst), m.dst.file_name().unwrap_or_default().to_string_lossy()),
+        [m] => format!(
+            "{}: {}",
+            folder(&m.dst),
+            m.dst.file_name().unwrap_or_default().to_string_lossy()
+        ),
         many => {
             let what = match b.kind {
                 BatchKind::Rescue => "Rescued from temp",
@@ -121,7 +134,11 @@ impl TrayModel {
 
     pub fn status_text(&self) -> String {
         let mode = if self.dry_run { "Preview Mode" } else { "Live" };
-        let prefix = if self.paused { "ButlerWin (PAUSED)" } else { "ButlerWin" };
+        let prefix = if self.paused {
+            "ButlerWin (PAUSED)"
+        } else {
+            "ButlerWin"
+        };
         if !self.missing.is_empty() {
             format!("{prefix} — Not watching: {}", self.missing.join(", "))
         } else if let Some(profile) = &self.active_profile {
@@ -148,7 +165,9 @@ impl TrayModel {
     }
 
     pub fn sweep_desktop_enabled(&self) -> bool {
-        self.enabled_folders.iter().any(|f| f.eq_ignore_ascii_case("Desktop"))
+        self.enabled_folders
+            .iter()
+            .any(|f| f.eq_ignore_ascii_case("Desktop"))
     }
 
     pub fn profile_menu_enabled(&self) -> bool {
@@ -187,7 +206,12 @@ impl TrayModel {
     pub fn recent_menu_items(&self) -> Vec<(String, String)> {
         self.recent
             .iter()
-            .map(|b| (format!("undo:{}", b.id), escape_menu_label(&batch_label(b), 80)))
+            .map(|b| {
+                (
+                    format!("undo:{}", b.id),
+                    escape_menu_label(&batch_label(b), 80),
+                )
+            })
             .collect()
     }
 
@@ -196,7 +220,10 @@ impl TrayModel {
             .iter()
             .rev()
             .map(|(p, why)| {
-                let raw = format!("{}: {why}", p.file_name().unwrap_or_default().to_string_lossy());
+                let raw = format!(
+                    "{}: {why}",
+                    p.file_name().unwrap_or_default().to_string_lossy()
+                );
                 (format!("show:{}", p.display()), escape_menu_label(&raw, 80))
             })
             .collect()

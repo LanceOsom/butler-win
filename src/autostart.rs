@@ -7,8 +7,8 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
-    KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ,
+    RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY,
+    HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ,
 };
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -30,7 +30,10 @@ pub enum AutostartState {
 }
 
 fn wide_str(s: &str) -> Vec<u16> {
-    std::ffi::OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    std::ffi::OsStr::new(s)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 /// Formats the quoted executable command line stored in the `Run` value.
@@ -40,7 +43,9 @@ pub fn format_run_value(exe: &Path) -> String {
 
 fn strip_quotes(s: &str) -> &str {
     let t = s.trim();
-    t.strip_prefix('"').and_then(|r| r.strip_suffix('"')).unwrap_or(t)
+    t.strip_prefix('"')
+        .and_then(|r| r.strip_suffix('"'))
+        .unwrap_or(t)
 }
 
 fn norm_exe_value(s: &str) -> String {
@@ -66,9 +71,16 @@ pub fn query_with(store: &dyn RunKeyStore, exe: &Path, sandboxed: bool) -> Autos
 }
 
 /// Enable or disable startup through `store`. Never touches `store` when `sandboxed` is true.
-pub fn set_enabled_with(store: &mut dyn RunKeyStore, exe: &Path, enable: bool, sandboxed: bool) -> Result<(), String> {
+pub fn set_enabled_with(
+    store: &mut dyn RunKeyStore,
+    exe: &Path,
+    enable: bool,
+    sandboxed: bool,
+) -> Result<(), String> {
     if sandboxed {
-        return Err("Start with Windows is disabled in sandboxed mode (BUTLER_WIN_HOME is set)".into());
+        return Err(
+            "Start with Windows is disabled in sandboxed mode (BUTLER_WIN_HOME is set)".into(),
+        );
     }
     if enable {
         store.write_value(&format_run_value(exe))
@@ -86,7 +98,15 @@ impl RunKeyStore for WindowsRunKey {
         let val_name = wide_str(STARTUP_VALUE_NAME);
         let mut key: HKEY = std::ptr::null_mut();
         // SAFETY: valid NUL-terminated UTF-16 string and output HKEY slot.
-        let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key_name.as_ptr(), 0, KEY_QUERY_VALUE, &mut key) };
+        let status = unsafe {
+            RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                key_name.as_ptr(),
+                0,
+                KEY_QUERY_VALUE,
+                &mut key,
+            )
+        };
         if status != ERROR_SUCCESS {
             return Ok(None);
         }
@@ -109,7 +129,10 @@ impl RunKeyStore for WindowsRunKey {
             return if q == ERROR_FILE_NOT_FOUND || data_len == 0 {
                 Ok(None)
             } else {
-                Err(format!("could not read Run registry value: {}", std::io::Error::from_raw_os_error(q as i32)))
+                Err(format!(
+                    "could not read Run registry value: {}",
+                    std::io::Error::from_raw_os_error(q as i32)
+                ))
             };
         }
         let mut buf = vec![0u16; (data_len as usize).div_ceil(2)];
@@ -128,10 +151,16 @@ impl RunKeyStore for WindowsRunKey {
         // SAFETY: key is closed exactly once.
         unsafe { RegCloseKey(key) };
         if q2 != ERROR_SUCCESS {
-            return Err(format!("could not read Run registry value: {}", std::io::Error::from_raw_os_error(q2 as i32)));
+            return Err(format!(
+                "could not read Run registry value: {}",
+                std::io::Error::from_raw_os_error(q2 as i32)
+            ));
         }
         let u16_len = (actual_len as usize / 2).min(buf.len());
-        let trimmed = buf[..u16_len].iter().position(|&c| c == 0).unwrap_or(u16_len);
+        let trimmed = buf[..u16_len]
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(u16_len);
         Ok(Some(String::from_utf16_lossy(&buf[..trimmed])))
     }
 
@@ -140,20 +169,43 @@ impl RunKeyStore for WindowsRunKey {
         let val_name = wide_str(STARTUP_VALUE_NAME);
         let mut key: HKEY = std::ptr::null_mut();
         // SAFETY: valid NUL-terminated UTF-16 string and output HKEY slot.
-        let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key_name.as_ptr(), 0, KEY_SET_VALUE, &mut key) };
+        let status = unsafe {
+            RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                key_name.as_ptr(),
+                0,
+                KEY_SET_VALUE,
+                &mut key,
+            )
+        };
         if status != ERROR_SUCCESS {
-            return Err(format!("could not open Run registry key: {}", std::io::Error::from_raw_os_error(status as i32)));
+            return Err(format!(
+                "could not open Run registry key: {}",
+                std::io::Error::from_raw_os_error(status as i32)
+            ));
         }
         let cmd = wide_str(value);
         let bytes = (cmd.len() * std::mem::size_of::<u16>()) as u32;
         // SAFETY: cmd is NUL-terminated UTF-16 and bytes matches its exact buffer size.
-        let s = unsafe { RegSetValueExW(key, val_name.as_ptr(), 0, REG_SZ, cmd.as_ptr().cast(), bytes) };
+        let s = unsafe {
+            RegSetValueExW(
+                key,
+                val_name.as_ptr(),
+                0,
+                REG_SZ,
+                cmd.as_ptr().cast(),
+                bytes,
+            )
+        };
         // SAFETY: key is closed exactly once.
         unsafe { RegCloseKey(key) };
         if s == ERROR_SUCCESS {
             Ok(())
         } else {
-            Err(format!("could not write Run registry value: {}", std::io::Error::from_raw_os_error(s as i32)))
+            Err(format!(
+                "could not write Run registry value: {}",
+                std::io::Error::from_raw_os_error(s as i32)
+            ))
         }
     }
 
@@ -162,9 +214,20 @@ impl RunKeyStore for WindowsRunKey {
         let val_name = wide_str(STARTUP_VALUE_NAME);
         let mut key: HKEY = std::ptr::null_mut();
         // SAFETY: valid NUL-terminated UTF-16 string and output HKEY slot.
-        let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key_name.as_ptr(), 0, KEY_SET_VALUE, &mut key) };
+        let status = unsafe {
+            RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                key_name.as_ptr(),
+                0,
+                KEY_SET_VALUE,
+                &mut key,
+            )
+        };
         if status != ERROR_SUCCESS {
-            return Err(format!("could not open Run registry key: {}", std::io::Error::from_raw_os_error(status as i32)));
+            return Err(format!(
+                "could not open Run registry key: {}",
+                std::io::Error::from_raw_os_error(status as i32)
+            ));
         }
         // SAFETY: valid open key and NUL-terminated UTF-16 value name.
         let s = unsafe { RegDeleteValueW(key, val_name.as_ptr()) };
@@ -173,7 +236,10 @@ impl RunKeyStore for WindowsRunKey {
         if s == ERROR_SUCCESS || s == ERROR_FILE_NOT_FOUND {
             Ok(())
         } else {
-            Err(format!("could not remove Run registry value: {}", std::io::Error::from_raw_os_error(s as i32)))
+            Err(format!(
+                "could not remove Run registry value: {}",
+                std::io::Error::from_raw_os_error(s as i32)
+            ))
         }
     }
 }
@@ -197,7 +263,9 @@ pub fn is_enabled_for(exe: &Path, sandboxed: bool) -> bool {
 /// Refuses to modify the Registry when `sandboxed` (`BUTLER_WIN_HOME`) is true.
 pub fn set_enabled(exe: &Path, enable: bool, sandboxed: bool) -> Result<(), String> {
     if sandboxed {
-        return Err("Start with Windows is disabled in sandboxed mode (BUTLER_WIN_HOME is set)".into());
+        return Err(
+            "Start with Windows is disabled in sandboxed mode (BUTLER_WIN_HOME is set)".into(),
+        );
     }
     let mut store = WindowsRunKey;
     set_enabled_with(&mut store, exe, enable, false)

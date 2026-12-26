@@ -10,12 +10,23 @@ use std::time::Duration;
 
 fn missing_lists(r: &Running) -> Vec<Vec<String>> {
     let seen = r.2.lock().unwrap();
-    seen.iter().filter_map(|s| if let Status::Watching { missing } = s { Some(missing.clone()) } else { None }).collect()
+    seen.iter()
+        .filter_map(|s| {
+            if let Status::Watching { missing } = s {
+                Some(missing.clone())
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 #[test]
 fn retry_delays_cap_at_five_minutes() {
-    assert_eq!([0, 1, 2, 9, 4_000_000_000].map(|n| retry_delay(n).as_secs()), [5, 10, 20, 300, 300]);
+    assert_eq!(
+        [0, 1, 2, 9, 4_000_000_000].map(|n| retry_delay(n).as_secs()),
+        [5, 10, 20, 300, 300]
+    );
 }
 
 #[test]
@@ -29,13 +40,19 @@ fn downloads_cooldown_holds_recent_files_and_sweep_desktop_leaves_downloads_alon
     s.touch(&s.desktop, "note.txt", "d");
 
     let (tx, h) = start(&s, 50);
-    assert!(wait_for(&s.downloads.join("Archives/ready.zip"), 5), "3h+ download sorts normally");
+    assert!(
+        wait_for(&s.downloads.join("Archives/ready.zip"), 5),
+        "3h+ download sorts normally"
+    );
     assert!(fresh.exists(), "fresh download must wait 3h");
     assert!(almost.exists(), "2h59m download must wait until 3h");
 
     // Sweep Desktop Now only sweeps Desktop and never bypasses Downloads cooldown.
     tx.send(Msg::Cmd(Cmd::SweepDesktop)).unwrap();
-    assert!(wait_for(&s.documents.join("Desktop Sweep/Docs/note.txt"), 5));
+    assert!(wait_for(
+        &s.documents.join("Desktop Sweep/Docs/note.txt"),
+        5
+    ));
     std::thread::sleep(Duration::from_millis(300));
     assert!(fresh.exists());
     assert!(almost.exists());
@@ -52,15 +69,25 @@ fn folder_missing_at_start_and_vanishing_folder_recover_automatically() {
     let s = Sandbox::new();
     fs::remove_dir(&s.downloads).unwrap();
     let r = start_with(&s, 50, |t| t.replace("grace_hours = 3", "grace_hours = 0"));
-    eventually("Downloads is missing", || missing_lists(&r).last().is_some_and(|m| *m == ["Downloads"]));
+    eventually("Downloads is missing", || {
+        missing_lists(&r)
+            .last()
+            .is_some_and(|m| *m == ["Downloads"])
+    });
 
     fs::create_dir(&s.downloads).unwrap();
     s.touch(&s.downloads, "old.zip", "1");
     assert!(wait_for(&s.downloads.join("Archives/old.zip"), 12));
-    eventually("nothing missing", || missing_lists(&r).last().unwrap().is_empty());
+    eventually("nothing missing", || {
+        missing_lists(&r).last().unwrap().is_empty()
+    });
 
     fs::remove_dir_all(&s.downloads).unwrap();
-    eventually("Downloads lost", || missing_lists(&r).last().is_some_and(|m| *m == ["Downloads"]));
+    eventually("Downloads lost", || {
+        missing_lists(&r)
+            .last()
+            .is_some_and(|m| *m == ["Downloads"])
+    });
     fs::create_dir(&s.downloads).unwrap();
     s.touch(&s.downloads, "after.zip", "2");
     assert!(wait_for(&s.downloads.join("Archives/after.zip"), 12));
@@ -75,13 +102,21 @@ fn backlog_is_grouped_into_one_catchup_batch_and_paused_files_sort_on_resume() {
         age(&p, 181);
     }
     let (tx, h) = start(&s, 50);
-    for sorted in ["Archives/a.zip", "Images/b.png", "Documents/c.pdf", "Media/d.mp4"] {
+    for sorted in [
+        "Archives/a.zip",
+        "Images/b.png",
+        "Documents/c.pdf",
+        "Media/d.mp4",
+    ] {
         assert!(wait_for(&s.downloads.join(sorted), 5));
     }
     stop(tx, h);
     let recent = Journal::open(&s.app).unwrap().recent(9);
     assert_eq!(recent.len(), 1);
-    assert_eq!((recent[0].kind, recent[0].moves.len()), (BatchKind::CatchUp, 4));
+    assert_eq!(
+        (recent[0].kind, recent[0].moves.len()),
+        (BatchKind::CatchUp, 4)
+    );
 
     // Pause / resume test.
     let s2 = Sandbox::new();
