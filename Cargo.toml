@@ -1,0 +1,47 @@
+[package]
+name = "butler"
+version = "0.2.0"
+edition = "2021"
+description = "Lightweight, crash-safe, event-driven file organizer for Windows with Preview Mode and full undo"
+license = "MIT"
+readme = "README.md"
+keywords = ["windows", "file-organizer", "downloads", "tray", "automation"]
+categories = ["filesystem", "os::windows-apis"]
+
+[lib]
+name = "butler"
+path = "src/lib.rs"
+
+[[bin]]
+name = "butler"
+path = "src/main.rs"
+
+[dependencies]
+notify = { version = "9", default-features = false }
+tray-icon = "0.28"
+tao = "0.38"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+dirs = "7"
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
