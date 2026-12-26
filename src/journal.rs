@@ -236,12 +236,10 @@ impl Journal {
             Err(e) => return Err(e),
         };
         let mut evs = Vec::new();
-        let mut id = self.next_id;
-        for e in lines::<OldEntry>(&bytes).filter(|e| valid(&e.src) && valid(&e.dst)) {
+        for (id, e) in (self.next_id..).zip(lines::<OldEntry>(&bytes).filter(|e| valid(&e.src) && valid(&e.dst))) {
             evs.push(Ev::Begin { id, time: e.timestamp, kind: BatchKind::Imported });
             evs.push(Ev::Moved { id, src: e.src, dst: e.dst });
             evs.push(Ev::Finish { id });
-            id += 1;
         }
         if !evs.is_empty() {
             self.write(evs)?;

@@ -2,6 +2,39 @@
 
 A lightweight, crash-safe, event-driven file organizer for the Windows system tray. Written in Rust. Reacts to filesystem events instead of polling, runs locally with zero telemetry, and starts safely in **Preview Mode**.
 
+## Download and quick start
+
+ButlerWin is a portable app for 64-bit Windows. No installer or admin
+access is required.
+
+1. Once a release is available, download the Windows x64 portable ZIP from
+   the [official GitHub releases](https://github.com/LanceOsom/butler-win/releases).
+   Extract the entire archive into its own folder (not an existing Butler
+   installation). Keep the license and checksum files.
+2. Verify `butler.exe` against its entry in `SHA256SUMS` before running it:
+
+   ```powershell
+   Get-FileHash -Algorithm SHA256 .\butler.exe
+   ```
+
+   The hash must match exactly, ignoring letter case. The executable is
+   unsigned unless a release explicitly states otherwise. If Windows
+   displays a security warning or the hash differs, stop and verify the
+   download against the official release; do not bypass system protections.
+3. Start `butler.exe` and use the ButlerWin tray menu. The first run is
+   Preview Mode: nothing moves. Choose **Preview Sorting Plan** to inspect
+   proposed sorting and countdowns, then enable Live Sorting only if the
+   plan meets your needs. Do not enable live sorting against a folder
+   another organizer manages.
+4. Windows Startup is off by default. To uninstall, turn off **Start with
+   Windows** if enabled, quit ButlerWin from its tray, then remove the
+   portable program folder. Keep `%APPDATA%\ButlerWin` if you want to
+   preserve rules and undo history.
+
+Builds retained by the CI workflow are candidates, not automatically
+published releases. See [release QA](docs/RELEASE_QA.md) for verification
+status.
+
 ## Safety Guarantees
 
 - **Safe first-run Preview Mode (`dry_run = true`).** On first launch, Butler generates `%APPDATA%\ButlerWin\rules.toml` in Preview Mode and moves **nothing** until you explicitly opt in (via the tray menu **Enable Live Sorting...** confirmation dialog or by setting `dry_run = false`).

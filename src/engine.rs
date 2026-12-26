@@ -37,7 +37,7 @@ pub const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 /// shortcut, temporary-attribute, or reparse-point shield. Checked before all user rules.
 pub fn is_hard_ignored_path(path: &Path) -> Option<&'static str> {
     let raw_name = path.file_name()?.to_string_lossy();
-    let trimmed = raw_name.trim_end_matches(|c| c == '.' || c == ' ');
+    let trimmed = raw_name.trim_end_matches(['.', ' ']);
     let lname = trimmed.to_lowercase();
     if HARD_IGNORE_PREFIXES.iter().any(|p| lname.starts_with(p)) {
         return Some("hard-ignored prefix");

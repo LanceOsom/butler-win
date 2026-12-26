@@ -424,7 +424,7 @@ impl Config {
         for f in &mut self.folders {
             n(&mut f.allowlist);
             n(&mut f.ignore_extensions);
-            f.routes.values_mut().for_each(|v| n(v));
+            f.routes.values_mut().for_each(&n);
         }
         for r in &mut self.rules {
             r.keywords.iter_mut().for_each(|k| *k = k.trim().to_lowercase());
@@ -435,7 +435,7 @@ impl Config {
             r.folders.retain(|f| !f.is_empty());
         }
         for p in &mut self.profiles {
-            p.routes.values_mut().for_each(|v| n(v));
+            p.routes.values_mut().for_each(&n);
         }
     }
 
