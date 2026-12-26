@@ -9,3 +9,16 @@ jobs:
   candidate:
     if: github.ref == 'refs/heads/main'
     uses: LanceOsom/.github/.github/workflows/windows-rust-candidate.yml@bf21884bb0d8496410f9734159a93e547c3f8b84
+  provenance:
+    name: Verify and attest public candidate
+    needs: candidate
+    uses: LanceOsom/.github/.github/workflows/windows-candidate-provenance.yml@d84e31dcfb13dee5919c90a6a9a7f8dc155c2b09
+    permissions:
+      contents: read
+      id-token: write # Native short-lived provenance identity only.
+      attestations: write # Store build claims, never release assets.
+    with:
+      version: ${{ needs.candidate.outputs.version }}
+      artifact_name: ${{ needs.candidate.outputs.artifact_name }}
+      zip_sha256: ${{ needs.candidate.outputs.zip_sha256 }}
+      signer_sha: d84e31dcfb13dee5919c90a6a9a7f8dc155c2b09
