@@ -1,0 +1,59 @@
+name: Windows CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows-locked:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Stable Rust with Clippy
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+      - name: Locked tests
+        run: cargo test --locked --all-targets
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Locked release build
+        shell: pwsh
+        run: |
+          $env:RUSTFLAGS = "--remap-path-prefix=$env:GITHUB_WORKSPACE=/src/butler --remap-path-prefix=$env:USERPROFILE=/user"
+          cargo build --locked --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Public-source audit
+        shell: pwsh
+        run: .\build.ps1 audit
+      - name: Package portable Windows x64 candidate
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'LanceOsom/butler-win'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'dist/butlerwin-portable'
+          if (Test-Path -LiteralPath $out) { throw 'Package directory already exists' }
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'target/release/butler.exe'
+          if ((Get-Item -LiteralPath $exe).Length -le 0) { throw 'Invalid release executable' }
+          Copy-Item -LiteralPath $exe -Destination $out
+          foreach ($name in @('LICENSE', 'THIRD_PARTY_LICENSES.md', 'README.md')) {
+            Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE $name) -Destination $out
+          }
+          $lines = foreach ($name in @('butler.exe', 'LICENSE', 'THIRD_PARTY_LICENSES.md', 'README.md')) {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $out $name)).Hash.ToLowerInvariant()
+            "$hash  $name"
+          }
+          $lines | Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS') -Encoding utf8
+      - name: Retain portable candidate (not a release)
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'LanceOsom/butler-win'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: butlerwin-windows-x64
+          path: dist/butlerwin-portable/
+          if-no-files-found: error
+          retention-days: 14

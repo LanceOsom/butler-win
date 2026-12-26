@@ -38,7 +38,7 @@ fn help_text() -> &'static str {
         "  butler --undo                       Undo the most recent batch of moves\n",
         "\n",
         "Environment:\n",
-        "  BUTLER_HOME                         Override config/state directory (default: %APPDATA%\\Butler)\n"
+        "  BUTLER_WIN_HOME                     Isolated state directory (default: %APPDATA%\\ButlerWin)\n"
     )
 }
 
@@ -95,12 +95,12 @@ fn parse_args(args: &[String]) -> Result<Option<Command>, String> {
     }
 }
 
-fn paths_with_override(config: Option<PathBuf>) -> AppPaths {
-    let mut paths = AppPaths::resolve();
+fn paths_with_override(config: Option<PathBuf>) -> Result<AppPaths, String> {
+    let mut paths = AppPaths::resolve()?;
     if let Some(p) = config {
         paths.rules = p;
     }
-    paths
+    Ok(paths)
 }
 
 /// If CLI arguments were passed, runs the command and returns its exit code.
@@ -140,7 +140,7 @@ fn execute(cmd: Command) -> Result<(), String> {
             Ok(())
         }
         Command::Init { preset } => {
-            let paths = AppPaths::resolve();
+            let paths = AppPaths::resolve()?;
             Config::init_file(&paths, preset)?;
             println!(
                 "Created starter config (Preview Mode enabled, no files will move until you opt in):\n{}",
@@ -149,7 +149,7 @@ fn execute(cmd: Command) -> Result<(), String> {
             Ok(())
         }
         Command::CheckConfig { config } => {
-            let paths = paths_with_override(config);
+            let paths = paths_with_override(config)?;
             let cfg = Config::load_existing(&paths)?;
             let enabled: Vec<&str> = cfg.folders.iter().filter(|f| f.enabled).map(|f| f.name.as_str()).collect();
             let mode = if cfg.general.dry_run { "preview (dry_run = true)" } else { "live (dry_run = false)" };
@@ -160,7 +160,7 @@ fn execute(cmd: Command) -> Result<(), String> {
             Ok(())
         }
         Command::Preview { config } => {
-            let paths = paths_with_override(config);
+            let paths = paths_with_override(config)?;
             let cfg = Config::load_existing(&paths)?;
             let engine = Engine::new(cfg, paths).map_err(|e| format!("could not open journal: {e}"))?;
             let report = preview::build_report(&engine, SystemTime::now());
@@ -168,7 +168,7 @@ fn execute(cmd: Command) -> Result<(), String> {
             Ok(())
         }
         Command::Undo => {
-            let paths = AppPaths::resolve();
+            let paths = AppPaths::resolve()?;
             let mutex_name = mutex_name_for(&paths.dir, paths.is_sandboxed);
             let _guard = SingleInstanceGuard::acquire(&mutex_name).ok_or_else(|| {
                 "Butler is already running — use 'Undo Last Move' in the system tray, or quit Butler first".to_string()

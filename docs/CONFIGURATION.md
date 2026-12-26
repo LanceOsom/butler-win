@@ -1,6 +1,8 @@
 # Configuration Reference (`rules.toml`)
 
-Butler stores its configuration at `%APPDATA%\Butler\rules.toml` (or `%BUTLER_HOME%\rules.toml` when `BUTLER_HOME` is set). Valid edits reload automatically on save. Unknown keys are rejected loudly so typos cannot silently alter safety rules.
+Butler stores its configuration at `%APPDATA%\ButlerWin\rules.toml` (or `%BUTLER_WIN_HOME%\rules.toml` when `BUTLER_WIN_HOME` is set). Valid edits reload automatically on save. Unknown keys are rejected loudly so typos cannot silently alter safety rules.
+
+The public edition never imports another installation's configuration or journal. In a BUTLER_WIN_HOME sandbox, portable path tokens resolve beneath a sibling state-directory.fixtures tree instead of real user folders. Use synthetic directories for testing.
 
 ## Portable Path Tokens
 

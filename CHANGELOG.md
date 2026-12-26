@@ -7,6 +7,7 @@ All notable changes to Butler Public Edition are documented here.
 Initial general-public Windows release preparation built in a clean, isolated workspace.
 
 ### Added
+- Dedicated public-edition state (%APPDATA%\ButlerWin), startup name and named mutex; no legacy configuration or journal migration. Sandboxed path tokens use synthetic sibling folders.
 - **Safe first-run Preview Mode (`dry_run = true`):** Zero files move until the user explicitly opts in via tray confirmation or `rules.toml`.
 - **Opt-in folder defaults:** Downloads enabled with 3-hour cooldown; Desktop and Documents disabled by default (`enabled = false`); temp download rescue off by default (`rescue_temp = false`).
 - **Portable path tokens:** `{HOME}`, `{DOWNLOADS}`, `{DESKTOP}`, `{DOCUMENTS}` resolved automatically at load time.
@@ -14,8 +15,8 @@ Initial general-public Windows release preparation built in a clean, isolated wo
 - **Optional Focus Profiles (`[[profiles]]`):** Temporary destination routing selectable from the tray menu.
 - **Optional `date_subfolders`:** Organize sorted files into `YYYY` or `YYYY-MM` subfolders (`"none"`, `"year"`, `"year-month"`).
 - **Read-only CLI & preview mode:** `--help`, `--version`, `--init --preset minimal|standard|organized`, `--check-config`, `--preview`, and `--undo`.
-- **Opt-in Windows Startup toggle:** Manual `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Butler` tray item (disabled automatically in `BUTLER_HOME` sandbox mode).
-- **Sandboxed mutex isolation:** `BUTLER_HOME` derives an isolated named mutex so tests and sandboxes never collide with an active desktop instance.
+- **Opt-in Windows Startup toggle:** Manual `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\ButlerWin` tray item (disabled automatically in `BUTLER_WIN_HOME` sandbox mode).
+- **Sandboxed mutex isolation:** `BUTLER_WIN_HOME` derives an isolated named mutex so tests and sandboxes never collide with an active desktop instance.
 - **Dynamic OS safety boundaries:** Protects Windows system directories, bare drive roots, Butler's own state directory, and user-configured `protected_roots`.
 - **Hardened release builds:** `build.ps1 release` strips local filesystem path prefixes with `--remap-path-prefix`.
 

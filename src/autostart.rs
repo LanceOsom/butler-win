@@ -1,5 +1,5 @@
-//! Strictly opt-in Windows Startup toggle (`HKCU\...\Run\Butler`).
-//! Refuses to touch the Windows Registry whenever `sandboxed` (`BUTLER_HOME`) is true.
+//! Strictly opt-in Windows Startup toggle (`HKCU\...\Run\ButlerWin`).
+//! Refuses to touch the Windows Registry whenever `sandboxed` (`BUTLER_WIN_HOME`) is true.
 //! Includes a small [`RunKeyStore`] abstraction so state transitions and path-rebinding
 //! are verified with in-memory mocks instead of editing the real Registry.
 
@@ -12,7 +12,7 @@ use windows_sys::Win32::System::Registry::{
 };
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const VALUE_NAME: &str = "Butler";
+use crate::identity::STARTUP_VALUE_NAME;
 
 /// Abstract storage for Butler's per-user startup command line.
 pub trait RunKeyStore {
@@ -68,7 +68,7 @@ pub fn query_with(store: &dyn RunKeyStore, exe: &Path, sandboxed: bool) -> Autos
 /// Enable or disable startup through `store`. Never touches `store` when `sandboxed` is true.
 pub fn set_enabled_with(store: &mut dyn RunKeyStore, exe: &Path, enable: bool, sandboxed: bool) -> Result<(), String> {
     if sandboxed {
-        return Err("Start with Windows is disabled in sandboxed mode (BUTLER_HOME is set)".into());
+        return Err("Start with Windows is disabled in sandboxed mode (BUTLER_WIN_HOME is set)".into());
     }
     if enable {
         store.write_value(&format_run_value(exe))
@@ -77,13 +77,13 @@ pub fn set_enabled_with(store: &mut dyn RunKeyStore, exe: &Path, enable: bool, s
     }
 }
 
-/// Real Windows Registry implementation (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Butler`).
+/// Real Windows Registry implementation (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\ButlerWin`).
 struct WindowsRunKey;
 
 impl RunKeyStore for WindowsRunKey {
     fn read_value(&self) -> Result<Option<String>, String> {
         let key_name = wide_str(RUN_KEY);
-        let val_name = wide_str(VALUE_NAME);
+        let val_name = wide_str(STARTUP_VALUE_NAME);
         let mut key: HKEY = std::ptr::null_mut();
         // SAFETY: valid NUL-terminated UTF-16 string and output HKEY slot.
         let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key_name.as_ptr(), 0, KEY_QUERY_VALUE, &mut key) };
@@ -137,7 +137,7 @@ impl RunKeyStore for WindowsRunKey {
 
     fn write_value(&mut self, value: &str) -> Result<(), String> {
         let key_name = wide_str(RUN_KEY);
-        let val_name = wide_str(VALUE_NAME);
+        let val_name = wide_str(STARTUP_VALUE_NAME);
         let mut key: HKEY = std::ptr::null_mut();
         // SAFETY: valid NUL-terminated UTF-16 string and output HKEY slot.
         let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key_name.as_ptr(), 0, KEY_SET_VALUE, &mut key) };
@@ -159,7 +159,7 @@ impl RunKeyStore for WindowsRunKey {
 
     fn delete_value(&mut self) -> Result<(), String> {
         let key_name = wide_str(RUN_KEY);
-        let val_name = wide_str(VALUE_NAME);
+        let val_name = wide_str(STARTUP_VALUE_NAME);
         let mut key: HKEY = std::ptr::null_mut();
         // SAFETY: valid NUL-terminated UTF-16 string and output HKEY slot.
         let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key_name.as_ptr(), 0, KEY_SET_VALUE, &mut key) };
@@ -194,10 +194,10 @@ pub fn is_enabled_for(exe: &Path, sandboxed: bool) -> bool {
 }
 
 /// Enable or disable per-user Windows Startup for `exe`.
-/// Refuses to modify the Registry when `sandboxed` (`BUTLER_HOME`) is true.
+/// Refuses to modify the Registry when `sandboxed` (`BUTLER_WIN_HOME`) is true.
 pub fn set_enabled(exe: &Path, enable: bool, sandboxed: bool) -> Result<(), String> {
     if sandboxed {
-        return Err("Start with Windows is disabled in sandboxed mode (BUTLER_HOME is set)".into());
+        return Err("Start with Windows is disabled in sandboxed mode (BUTLER_WIN_HOME is set)".into());
     }
     let mut store = WindowsRunKey;
     set_enabled_with(&mut store, exe, enable, false)

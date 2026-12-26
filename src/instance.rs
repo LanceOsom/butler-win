@@ -5,7 +5,8 @@ use std::path::Path;
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
 use windows_sys::Win32::System::Threading::CreateMutexW;
 
-pub const PRODUCTION_MUTEX: &str = "Local\\ButlerFileOrganizerSingleInstance";
+pub use crate::identity::PRODUCTION_MUTEX;
+use crate::identity::SANDBOX_MUTEX_PREFIX;
 
 /// Deterministic 64-bit FNV-1a hash used to derive a unique mutex per sandbox dir.
 fn fnv1a_64(bytes: &[u8]) -> u64 {
@@ -18,14 +19,14 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
 }
 
 /// Returns the production mutex name during normal use, or a deterministic
-/// directory-scoped mutex name when `sandboxed` (`BUTLER_HOME` is set) so
+/// directory-scoped mutex name when `sandboxed` (`BUTLER_WIN_HOME` is set) so
 /// sandboxed runs and tests never collide with a running desktop instance.
 pub fn mutex_name_for(app_dir: &Path, sandboxed: bool) -> String {
     if !sandboxed {
         return PRODUCTION_MUTEX.to_string();
     }
     let norm = crate::config::norm_path(app_dir);
-    format!("Local\\ButlerFileOrganizerSandbox_{:016x}", fnv1a_64(norm.as_bytes()))
+    format!("{SANDBOX_MUTEX_PREFIX}{:016x}", fnv1a_64(norm.as_bytes()))
 }
 
 /// Owns the named mutex handle for the lifetime of this process.

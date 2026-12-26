@@ -1,6 +1,7 @@
 //! `rules.toml` schema, starter presets, path-token expansion, validation,
 //! and safe opt-in configuration helpers.
 
+use crate::identity::{LEGACY_STATE_DIR_NAME, STATE_DIR_NAME, STATE_HOME_ENV};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -47,18 +48,60 @@ pub struct AppPaths {
     /// Temp directory scanned only when `rescue_temp = true` or triggered manually.
     pub temp: PathBuf,
     pub log: PathBuf,
-    /// True when running under `BUTLER_HOME` or an explicit test directory.
+    /// True when running under `BUTLER_WIN_HOME` or an explicit test directory.
     pub is_sandboxed: bool,
 }
 
 impl AppPaths {
-    /// `%APPDATA%\Butler`, overridable with non-empty `BUTLER_HOME` for sandboxed runs.
-    pub fn resolve() -> AppPaths {
-        if let Some(home) = std::env::var_os("BUTLER_HOME").filter(|v| !v.to_string_lossy().trim().is_empty()) {
-            return AppPaths::in_dir(home);
+    /// New public state location; never inherits the older installation's state override.
+    pub fn resolve() -> Result<AppPaths, String> {
+        let config_root = dirs::config_dir().ok_or("Windows configuration directory unavailable")?;
+        let sandbox_dir = std::env::var_os(STATE_HOME_ENV)
+            .filter(|v| !v.to_string_lossy().trim().is_empty())
+            .map(PathBuf::from);
+        Self::resolve_in_root(&config_root, sandbox_dir.as_deref())
+    }
+
+    /// Path-selection entry point used with synthetic roots in tests.
+    pub fn resolve_in_root(config_root: &Path, sandbox_dir: Option<&Path>) -> Result<AppPaths, String> {
+        let legacy_dir = config_root.join(LEGACY_STATE_DIR_NAME);
+        let public_dir = config_root.join(STATE_DIR_NAME);
+        if let Some(dir) = sandbox_dir {
+            let dir = std::path::absolute(dir).map_err(|e| format!("invalid sandbox path: {e}"))?;
+            if dir.file_name().is_none()
+                || path_overlaps_root(&dir, &legacy_dir)
+                || path_overlaps_root(&dir, &public_dir)
+            {
+                return Err("sandbox must be separate from both installation state directories".into());
+            }
+            let paths = AppPaths::in_dir(dir);
+            if path_overlaps_root(&paths.sandbox_folder_root(), &legacy_dir)
+                || path_overlaps_root(&paths.sandbox_folder_root(), &public_dir)
+            {
+                return Err("sandbox fixture folders must be separate from installation state".into());
+            }
+            return Ok(paths);
         }
-        let dir = dirs::config_dir().map(|d| d.join("Butler")).unwrap_or_else(|| PathBuf::from("Butler"));
-        AppPaths { temp: std::env::temp_dir(), is_sandboxed: false, ..AppPaths::in_dir(dir) }
+        if path_overlaps_root(&public_dir, &legacy_dir) {
+            return Err("public state directory overlaps legacy installation; refusing to start".into());
+        }
+        Ok(AppPaths { temp: std::env::temp_dir(), is_sandboxed: false, ..AppPaths::in_dir(public_dir) })
+    }
+
+    /// In a sandbox, portable tokens target a sibling fixture directory, never
+    /// the real Windows known folders. It is not created automatically.
+    pub fn sandbox_folder_root(&self) -> PathBuf {
+        let mut name = self.dir.file_name().unwrap_or_default().to_os_string();
+        name.push(".fixtures");
+        self.dir.with_file_name(name)
+    }
+
+    pub fn known_folders(&self) -> KnownFolders {
+        if !self.is_sandboxed {
+            return KnownFolders::current();
+        }
+        let home = self.sandbox_folder_root();
+        KnownFolders::from_paths(&home, &home.join("Downloads"), &home.join("Desktop"), &home.join("Documents"))
     }
 
     pub fn in_dir(dir: impl Into<PathBuf>) -> AppPaths {
@@ -381,7 +424,7 @@ impl Config {
         for f in &mut self.folders {
             n(&mut f.allowlist);
             n(&mut f.ignore_extensions);
-            f.routes.values_mut().for_each(|v| n(v));
+            f.routes.values_mut().for_each(&n);
         }
         for r in &mut self.rules {
             r.keywords.iter_mut().for_each(|k| *k = k.trim().to_lowercase());
@@ -392,7 +435,7 @@ impl Config {
             r.folders.retain(|f| !f.is_empty());
         }
         for p in &mut self.profiles {
-            p.routes.values_mut().for_each(|v| n(v));
+            p.routes.values_mut().for_each(&n);
         }
     }
 
@@ -484,7 +527,7 @@ impl Config {
     /// Read and parse an existing `rules.toml` without ever recreating or overwriting it.
     pub fn load_existing(paths: &AppPaths) -> Result<Config, String> {
         let text = std::fs::read_to_string(&paths.rules).map_err(|e| e.to_string())?;
-        Config::parse_with_folders(&text, &KnownFolders::current(), Some(&paths.dir))
+        Config::parse_with_folders(&text, &paths.known_folders(), Some(&paths.dir))
     }
 
     /// Load `rules.toml`, atomically writing the safe first-run Preview Mode config if absent.
@@ -514,7 +557,7 @@ impl Config {
         let text = std::fs::read_to_string(&paths.rules).map_err(|e| e.to_string())?;
         let updated = set_dry_run_in_toml(&text, dry_run);
         // Validate before replacing the file on disk.
-        let _ = Config::parse_with_folders(&updated, &KnownFolders::current(), Some(&paths.dir))?;
+        let _ = Config::parse_with_folders(&updated, &paths.known_folders(), Some(&paths.dir))?;
         let tmp = paths.rules.with_extension(format!("toml.tmp.{}", std::process::id()));
         {
             let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
