@@ -5,7 +5,8 @@ mod common;
 
 use butler::autostart;
 use butler::config::{
-    default_toml, default_toml_for_preset, set_dry_run_in_toml, system_protected_roots, Config, Preset,
+    default_toml, default_toml_for_preset, set_dry_run_in_toml, system_protected_roots, Config,
+    Preset,
 };
 use butler::engine::{Decision, Outcome, Pause};
 use butler::instance::{mutex_name_for, SingleInstanceGuard, PRODUCTION_MUTEX};
@@ -22,8 +23,12 @@ use std::time::{Duration, Instant, SystemTime};
 #[test]
 fn first_run_defaults_are_safe_preview_mode_with_opt_in_folders() {
     let s = Sandbox::new();
-    let cfg = Config::parse_with_folders(&s.default_config_text(), &s.known(), Some(&s.app.dir)).unwrap();
-    assert!(cfg.general.dry_run, "must default to Preview Mode (dry_run = true)");
+    let cfg =
+        Config::parse_with_folders(&s.default_config_text(), &s.known(), Some(&s.app.dir)).unwrap();
+    assert!(
+        cfg.general.dry_run,
+        "must default to Preview Mode (dry_run = true)"
+    );
     assert!(!cfg.general.rescue_temp, "temp rescue must be opt-in");
 
     let dl = cfg.folders.iter().find(|f| f.name == "Downloads").unwrap();
@@ -47,8 +52,14 @@ fn first_run_defaults_are_safe_preview_mode_with_opt_in_folders() {
         other => panic!("expected DryRun, got {other:?}"),
     }
     assert!(file.exists(), "DryRun must never move the file");
-    assert!(!s.downloads.join("Documents").exists(), "DryRun must never create destination folders");
-    assert!(e.journal.recent(5).is_empty(), "DryRun must not write journal moves");
+    assert!(
+        !s.downloads.join("Documents").exists(),
+        "DryRun must never create destination folders"
+    );
+    assert!(
+        e.journal.recent(5).is_empty(),
+        "DryRun must not write journal moves"
+    );
 }
 
 #[test]
@@ -56,11 +67,25 @@ fn all_starter_presets_parse_cleanly_and_start_in_preview_mode() {
     let s = Sandbox::new();
     for preset in [Preset::Minimal, Preset::Standard, Preset::Organized] {
         let raw = default_toml(preset);
-        assert!(raw.contains("{DOWNLOADS}"), "starter template must use portable tokens");
-        let parsed = Config::parse_with_folders(&raw, &s.known(), Some(&s.app.dir)).expect("preset parses");
-        assert!(parsed.general.dry_run, "{preset:?} must start in Preview Mode");
-        let dl = parsed.folders.iter().find(|f| f.name == "Downloads").unwrap();
-        assert_eq!(dl.grace_hours, 3.0, "{preset:?} must preserve 3h Downloads cooldown");
+        assert!(
+            raw.contains("{DOWNLOADS}"),
+            "starter template must use portable tokens"
+        );
+        let parsed =
+            Config::parse_with_folders(&raw, &s.known(), Some(&s.app.dir)).expect("preset parses");
+        assert!(
+            parsed.general.dry_run,
+            "{preset:?} must start in Preview Mode"
+        );
+        let dl = parsed
+            .folders
+            .iter()
+            .find(|f| f.name == "Downloads")
+            .unwrap();
+        assert_eq!(
+            dl.grace_hours, 3.0,
+            "{preset:?} must preserve 3h Downloads cooldown"
+        );
 
         let sub = default_toml_for_preset(preset, &s.downloads, &s.desktop, &s.documents);
         let parsed_sub = Config::parse_with_folders(&sub, &s.known(), Some(&s.app.dir)).unwrap();
@@ -81,7 +106,10 @@ fn set_dry_run_in_toml_preserves_comments_and_other_sections() {
     assert!(back.contains("dry_run = true  # keep this note"));
 
     let missing_key = "[general]\ndebounce_ms = 500\n";
-    assert_eq!(set_dry_run_in_toml(missing_key, false), "[general]\ndry_run = false\ndebounce_ms = 500\n");
+    assert_eq!(
+        set_dry_run_in_toml(missing_key, false),
+        "[general]\ndry_run = false\ndebounce_ms = 500\n"
+    );
 
     let missing_section = "[[folders]]\nname = \"X\"\n";
     assert!(set_dry_run_in_toml(missing_section, true).starts_with("[general]\ndry_run = true\n"));
@@ -149,7 +177,10 @@ fn partial_downloads_and_hard_shields_survive_emptied_config_and_competing_rules
     assert!(active.exists());
 
     drop(handle);
-    assert_eq!(moved_to(&e.process(dl, &active, false)), s.downloads.join("Media/final_clip.mp4"));
+    assert_eq!(
+        moved_to(&e.process(dl, &active, false)),
+        s.downloads.join("Media/final_clip.mp4")
+    );
 }
 
 #[test]
@@ -160,10 +191,17 @@ fn locked_file_is_skipped_then_moved_once_released() {
     let dl = idx(&e, "Downloads");
     let p = s.touch(&s.downloads, "archive.zip", "zipdata");
     age(&p, 181);
-    let handle = fs::OpenOptions::new().read(true).share_mode(0).open(&p).unwrap();
+    let handle = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&p)
+        .unwrap();
     assert_eq!(e.process(dl, &p, false), Outcome::Locked);
     drop(handle);
-    assert_eq!(moved_to(&e.process(dl, &p, false)), s.downloads.join("Archives/archive.zip"));
+    assert_eq!(
+        moved_to(&e.process(dl, &p, false)),
+        s.downloads.join("Archives/archive.zip")
+    );
 }
 
 #[test]
@@ -201,11 +239,20 @@ fn collisions_and_concurrent_bursts_never_overwrite() {
 
     let p = s.touch(&s.downloads, "photo.jpg", "SECOND");
     age(&p, 181);
-    assert_eq!(moved_to(&e.process(dl, &p, false)), images.join("photo (1).jpg"));
+    assert_eq!(
+        moved_to(&e.process(dl, &p, false)),
+        images.join("photo (1).jpg")
+    );
     let p = s.touch(&s.downloads, "photo.jpg", "THIRD");
     age(&p, 181);
-    assert_eq!(moved_to(&e.process(dl, &p, false)), images.join("photo (2).jpg"));
-    assert_eq!(fs::read_to_string(images.join("photo.jpg")).unwrap(), "ORIGINAL");
+    assert_eq!(
+        moved_to(&e.process(dl, &p, false)),
+        images.join("photo (2).jpg")
+    );
+    assert_eq!(
+        fs::read_to_string(images.join("photo.jpg")).unwrap(),
+        "ORIGINAL"
+    );
 
     // 8-thread concurrent burst.
     let dest = s.root.join("burst_dest");
@@ -254,7 +301,10 @@ fn undo_lifo_no_overwrite_and_leave_alone() {
     assert_eq!(fs::read_to_string(&b_dst).unwrap(), "B");
 
     // Next undo skips blocked b and restores a cleanly.
-    assert_eq!(e.undo_last().unwrap().restored.as_slice(), std::slice::from_ref(&a));
+    assert_eq!(
+        e.undo_last().unwrap().restored.as_slice(),
+        std::slice::from_ref(&a)
+    );
     assert_eq!(fs::read_to_string(&a).unwrap(), "A");
     // Restored file is left alone and not re-sorted.
     assert!(matches!(e.process(dl, &a, false), Outcome::Ignored(_)));
@@ -296,42 +346,70 @@ fn custom_rules_match_whole_words_and_win_over_profiles_and_defaults() {
 
     let inv = s.touch(&s.downloads, "march_invoice_2026.pdf", "inv");
     age(&inv, 181);
-    assert_eq!(moved_to(&e.process(dl, &inv, false)), s.documents.join("Finance/Invoices/march_invoice_2026.pdf"));
+    assert_eq!(
+        moved_to(&e.process(dl, &inv, false)),
+        s.documents.join("Finance/Invoices/march_invoice_2026.pdf")
+    );
 
     // Non-matching PDF goes to active Focus Profile.
     let paper = s.touch(&s.downloads, "reinvoiced_paper.pdf", "p");
     age(&paper, 181);
-    assert_eq!(moved_to(&e.process(dl, &paper, false)), s.documents.join("Research/Papers/reinvoiced_paper.pdf"));
+    assert_eq!(
+        moved_to(&e.process(dl, &paper, false)),
+        s.documents.join("Research/Papers/reinvoiced_paper.pdf")
+    );
 
     // Clearing profile returns to standard Downloads routes.
     e.set_active_profile(None).unwrap();
     let other = s.touch(&s.downloads, "notes.pdf", "n");
     age(&other, 181);
-    assert_eq!(moved_to(&e.process(dl, &other, false)), s.downloads.join("Documents/notes.pdf"));
+    assert_eq!(
+        moved_to(&e.process(dl, &other, false)),
+        s.downloads.join("Documents/notes.pdf")
+    );
     assert!(e.set_active_profile(Some("Unknown")).is_err());
 }
 
 #[test]
 fn date_subfolders_bucket_files_by_year_and_year_month() {
     let s = Sandbox::new();
-    let ym_text = s.live_config_text().replace("date_subfolders = \"none\"", "date_subfolders = \"year-month\"");
+    let ym_text = s.live_config_text().replace(
+        "date_subfolders = \"none\"",
+        "date_subfolders = \"year-month\"",
+    );
     let mut e = s.engine_with(&ym_text);
     let dl = idx(&e, "Downloads");
     let p = s.touch(&s.downloads, "photo.png", "img");
     age(&p, 181);
-    let expected_bucket = chrono::DateTime::<chrono::Local>::from(fs::metadata(&p).unwrap().modified().unwrap())
-        .format("%Y-%m")
-        .to_string();
-    assert_eq!(moved_to(&e.process(dl, &p, false)), s.downloads.join("Images").join(expected_bucket).join("photo.png"));
+    let expected_bucket =
+        chrono::DateTime::<chrono::Local>::from(fs::metadata(&p).unwrap().modified().unwrap())
+            .format("%Y-%m")
+            .to_string();
+    assert_eq!(
+        moved_to(&e.process(dl, &p, false)),
+        s.downloads
+            .join("Images")
+            .join(expected_bucket)
+            .join("photo.png")
+    );
 
-    let y_text = s.live_config_text().replace("date_subfolders = \"none\"", "date_subfolders = \"year\"");
+    let y_text = s
+        .live_config_text()
+        .replace("date_subfolders = \"none\"", "date_subfolders = \"year\"");
     let mut e2 = s.engine_with(&y_text);
     let p2 = s.touch(&s.downloads, "photo2.png", "img");
     age(&p2, 181);
-    let expected_year = chrono::DateTime::<chrono::Local>::from(fs::metadata(&p2).unwrap().modified().unwrap())
-        .format("%Y")
-        .to_string();
-    assert_eq!(moved_to(&e2.process(dl, &p2, false)), s.downloads.join("Images").join(expected_year).join("photo2.png"));
+    let expected_year =
+        chrono::DateTime::<chrono::Local>::from(fs::metadata(&p2).unwrap().modified().unwrap())
+            .format("%Y")
+            .to_string();
+    assert_eq!(
+        moved_to(&e2.process(dl, &p2, false)),
+        s.downloads
+            .join("Images")
+            .join(expected_year)
+            .join("photo2.png")
+    );
 }
 
 // ------------------------------------------------------------ Desktop / Documents / protections
@@ -356,12 +434,24 @@ fn desktop_shortcuts_and_directories_are_ignored_and_documents_uses_allowlist() 
     }
 
     let doc = idx(&e, "Documents");
-    for ignored in ["settings.ini", "save.dat", "config.json", "clip.mp4", "~$draft.docx"] {
+    for ignored in [
+        "settings.ini",
+        "save.dat",
+        "config.json",
+        "clip.mp4",
+        "~$draft.docx",
+    ] {
         let p = s.touch(&s.documents, ignored, "x");
-        assert!(matches!(e.process(doc, &p, false), Outcome::Ignored(_)), "{ignored}");
+        assert!(
+            matches!(e.process(doc, &p, false), Outcome::Ignored(_)),
+            "{ignored}"
+        );
     }
     let pdf = s.touch(&s.documents, "brief.pdf", "x");
-    assert_eq!(moved_to(&e.process(doc, &pdf, false)), s.documents.join("PDFs/brief.pdf"));
+    assert_eq!(
+        moved_to(&e.process(doc, &pdf, false)),
+        s.documents.join("PDFs/brief.pdf")
+    );
 }
 
 #[test]
@@ -391,15 +481,26 @@ fn system_roots_bare_drives_app_dir_and_protected_roots_are_rejected() {
     assert!(Config::parse_with_folders(&parent, &s.known(), Some(&s.app.dir)).is_err());
 
     // Recursive or directory-moving configs rejected.
-    assert!(Config::parse_with_folders(&base.replacen("recursive = false", "recursive = true", 1), &s.known(), Some(&s.app.dir)).is_err());
-    assert!(Config::parse_with_folders(&base.replacen("ignore_dirs = true", "ignore_dirs = false", 1), &s.known(), Some(&s.app.dir)).is_err());
+    assert!(Config::parse_with_folders(
+        &base.replacen("recursive = false", "recursive = true", 1),
+        &s.known(),
+        Some(&s.app.dir)
+    )
+    .is_err());
+    assert!(Config::parse_with_folders(
+        &base.replacen("ignore_dirs = true", "ignore_dirs = false", 1),
+        &s.known(),
+        Some(&s.app.dir)
+    )
+    .is_err());
 
     // Engine and mover refuse protected files directly.
     let e = s.engine();
     let vf = s.touch(&s.vault, "keep.mp4", "x");
     assert_eq!(e.folder_for(&vf), None);
     assert!(matches!(e.classify(0, &vf), Decision::Ignore(_)));
-    let err = mover::move_forward(&vf, &s.root.join("out"), std::slice::from_ref(&s.vault)).unwrap_err();
+    let err =
+        mover::move_forward(&vf, &s.root.join("out"), std::slice::from_ref(&s.vault)).unwrap_err();
     assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
 }
 
@@ -414,7 +515,11 @@ fn preview_report_shows_ready_cooldown_locked_and_disabled_folders() {
     let _waiting = s.touch(&s.downloads, "fresh.pdf", "2");
     let locked = s.touch(&s.downloads, "busy.png", "3");
     age(&locked, 181);
-    let _guard = fs::OpenOptions::new().read(true).share_mode(0).open(&locked).unwrap();
+    let _guard = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&locked)
+        .unwrap();
 
     let e = s.engine_with(&s.default_config_text());
     let report = preview::build_report(&e, SystemTime::now());
@@ -449,7 +554,14 @@ fn mutex_isolates_sandboxes_and_cleans_up_on_drop() {
     assert_ne!(m1, PRODUCTION_MUTEX);
     assert_ne!(m1, m2);
 
-    let name = format!("Local\\ButlerPubTest_{}_{}", std::process::id(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos());
+    let name = format!(
+        "Local\\ButlerPubTest_{}_{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
     let g1 = SingleInstanceGuard::acquire(&name).expect("first acquire");
     assert!(SingleInstanceGuard::acquire(&name).is_none());
     drop(g1);
@@ -463,11 +575,22 @@ fn watcher_waits_for_stability_and_handles_bom_invalid_and_deleted_rules() {
     use std::os::windows::fs::OpenOptionsExt;
 
     let s = Sandbox::new();
-    let (tx, h, seen) = start_with(&s, 150, |t| format!("\u{FEFF}{}", t.replace("grace_hours = 3", "grace_hours = 0")));
+    let (tx, h, seen) = start_with(&s, 150, |t| {
+        format!(
+            "\u{FEFF}{}",
+            t.replace("grace_hours = 3", "grace_hours = 0")
+        )
+    });
 
     // Growing file with shared-write handle stays put until unlocked.
     let clip = s.downloads.join("growing.mp4");
-    let mut f = fs::OpenOptions::new().create(true).read(true).write(true).share_mode(0x1 | 0x2).open(&clip).unwrap();
+    let mut f = fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .share_mode(0x1 | 0x2)
+        .open(&clip)
+        .unwrap();
     f.write_all(b"part1").unwrap();
     f.flush().unwrap();
     std::thread::sleep(Duration::from_millis(300));
@@ -478,13 +601,20 @@ fn watcher_waits_for_stability_and_handles_bom_invalid_and_deleted_rules() {
     assert!(clip.exists());
     drop(f);
     assert!(wait_for(&s.downloads.join("Media/growing.mp4"), 10));
-    assert_eq!(fs::read_to_string(s.downloads.join("Media/growing.mp4")).unwrap(), "part1-part2");
+    assert_eq!(
+        fs::read_to_string(s.downloads.join("Media/growing.mp4")).unwrap(),
+        "part1-part2"
+    );
 
     // Invalid TOML keeps previous config.
     fs::write(&s.app.rules, "[[folders]\nbroken").unwrap();
     tx.send(Msg::Cmd(Cmd::Reload)).unwrap();
     std::thread::sleep(Duration::from_millis(200));
-    assert!(seen.lock().unwrap().iter().any(|st| matches!(st, Status::Info(m) if m.contains("keeping previous config"))));
+    assert!(seen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|st| matches!(st, Status::Info(m) if m.contains("keeping previous config"))));
 
     // Deleting rules.toml during reload does NOT recreate defaults.
     fs::remove_file(&s.app.rules).unwrap();

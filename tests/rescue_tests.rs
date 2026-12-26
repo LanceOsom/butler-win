@@ -10,7 +10,11 @@ use std::time::SystemTime;
 fn mark_web(p: &Path, zone: &str) {
     let mut stream = p.as_os_str().to_os_string();
     stream.push(":Zone.Identifier");
-    fs::write(PathBuf::from(stream), format!("[ZoneTransfer]\r\nZoneId={zone}\r\n")).unwrap();
+    fs::write(
+        PathBuf::from(stream),
+        format!("[ZoneTransfer]\r\nZoneId={zone}\r\n"),
+    )
+    .unwrap();
 }
 
 #[test]

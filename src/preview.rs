@@ -16,11 +16,25 @@ pub enum FolderState {
 
 #[derive(Debug, Clone)]
 pub enum PreviewItem {
-    WouldMove { src: PathBuf, dst: PathBuf },
-    Cooldown { src: PathBuf, dst: PathBuf, remaining: Duration },
-    Locked { src: PathBuf },
-    NoRoute { src: PathBuf },
-    Ignored { src: PathBuf, reason: String },
+    WouldMove {
+        src: PathBuf,
+        dst: PathBuf,
+    },
+    Cooldown {
+        src: PathBuf,
+        dst: PathBuf,
+        remaining: Duration,
+    },
+    Locked {
+        src: PathBuf,
+    },
+    NoRoute {
+        src: PathBuf,
+    },
+    Ignored {
+        src: PathBuf,
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -83,7 +97,10 @@ pub fn build_report(engine: &Engine, now: SystemTime) -> PreviewReport {
             files.sort();
             for path in files {
                 if engine.journal.is_left_alone(&path) {
-                    items.push(PreviewItem::Ignored { src: path, reason: "restored by undo".into() });
+                    items.push(PreviewItem::Ignored {
+                        src: path,
+                        reason: "restored by undo".into(),
+                    });
                     continue;
                 }
                 match engine.classify(idx, &path) {
@@ -104,7 +121,11 @@ pub fn build_report(engine: &Engine, now: SystemTime) -> PreviewReport {
                             if let Some(due) = Engine::due_at(folder, &path) {
                                 if let Ok(remaining) = due.duration_since(now) {
                                     if remaining > Duration::ZERO {
-                                        items.push(PreviewItem::Cooldown { src: path, dst, remaining });
+                                        items.push(PreviewItem::Cooldown {
+                                            src: path,
+                                            dst,
+                                            remaining,
+                                        });
                                         continue;
                                     }
                                 }
@@ -147,7 +168,11 @@ fn format_duration(d: Duration) -> String {
 /// Format a [`PreviewReport`] as clean, human-readable text.
 pub fn format_report(report: &PreviewReport) -> String {
     let mut out = String::new();
-    let mode_label = if report.dry_run { "PREVIEW (DRY RUN — no files will be moved)" } else { "LIVE SORTING" };
+    let mode_label = if report.dry_run {
+        "PREVIEW (DRY RUN — no files will be moved)"
+    } else {
+        "LIVE SORTING"
+    };
     let _ = writeln!(out, "Butler Sorting Preview");
     let _ = writeln!(out, "Mode: {mode_label}");
     if let Some(p) = &report.active_profile {
@@ -171,7 +196,13 @@ pub fn format_report(report: &PreviewReport) -> String {
             Mode::Instant => "instant".to_string(),
             Mode::Grace => format!("grace {}h", f.grace_hours),
         };
-        let _ = writeln!(out, "\n[{}] {} ({}) — {tag}", f.name, f.path.display(), timing);
+        let _ = writeln!(
+            out,
+            "\n[{}] {} ({}) — {tag}",
+            f.name,
+            f.path.display(),
+            timing
+        );
         if !matches!(f.state, FolderState::Enabled) {
             continue;
         }
@@ -191,7 +222,11 @@ pub fn format_report(report: &PreviewReport) -> String {
                         dst.display()
                     );
                 }
-                PreviewItem::Cooldown { src, dst, remaining } => {
+                PreviewItem::Cooldown {
+                    src,
+                    dst,
+                    remaining,
+                } => {
                     let _ = writeln!(
                         out,
                         "  WAIT     {} (cooldown {} left) -> {}",
@@ -201,7 +236,11 @@ pub fn format_report(report: &PreviewReport) -> String {
                     );
                 }
                 PreviewItem::Locked { src } => {
-                    let _ = writeln!(out, "  LOCKED   {} (in use by another app)", src.file_name().unwrap_or_default().to_string_lossy());
+                    let _ = writeln!(
+                        out,
+                        "  LOCKED   {} (in use by another app)",
+                        src.file_name().unwrap_or_default().to_string_lossy()
+                    );
                 }
                 PreviewItem::NoRoute { .. } => no_route += 1,
                 PreviewItem::Ignored { .. } => ignored += 1,
@@ -211,7 +250,10 @@ pub fn format_report(report: &PreviewReport) -> String {
             let _ = writeln!(out, "  UNROUTED {no_route} file(s) (no matching rule)");
         }
         if ignored > 0 {
-            let _ = writeln!(out, "  IGNORED  {ignored} file(s) (protected/partial/hidden)");
+            let _ = writeln!(
+                out,
+                "  IGNORED  {ignored} file(s) (protected/partial/hidden)"
+            );
         }
     }
     out

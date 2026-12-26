@@ -50,7 +50,9 @@ pub enum Status {
     },
     Paused(bool),
     /// Names of enabled folders that cannot be watched right now.
-    Watching { missing: Vec<String> },
+    Watching {
+        missing: Vec<String>,
+    },
     /// Most recent undoable batches, newest first.
     Recent(Vec<Batch>),
     /// Open a generated report file in the default viewer.
@@ -91,7 +93,10 @@ struct FileSnapshot {
 impl FileSnapshot {
     fn capture(path: &Path) -> Option<Self> {
         let m = std::fs::symlink_metadata(path).ok()?;
-        Some(FileSnapshot { len: m.len(), modified: m.modified().ok() })
+        Some(FileSnapshot {
+            len: m.len(),
+            modified: m.modified().ok(),
+        })
     }
 }
 
@@ -132,15 +137,27 @@ pub struct Worker {
 pub fn log_line(paths: &AppPaths, msg: &str) {
     use std::io::Write;
     let _ = std::fs::create_dir_all(&paths.dir);
-    if std::fs::metadata(&paths.log).map(|m| m.len() > 1_000_000).unwrap_or(false) {
+    if std::fs::metadata(&paths.log)
+        .map(|m| m.len() > 1_000_000)
+        .unwrap_or(false)
+    {
         if let Ok(s) = std::fs::read_to_string(&paths.log) {
             let cut = s.len() / 2;
             let cut = s[cut..].find('\n').map(|i| cut + i + 1).unwrap_or(cut);
             let _ = std::fs::write(&paths.log, &s[cut..]);
         }
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&paths.log) {
-        let _ = writeln!(f, "{} {}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), msg);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&paths.log)
+    {
+        let _ = writeln!(
+            f,
+            "{} {}",
+            chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+            msg
+        );
     }
 }
 
@@ -181,7 +198,13 @@ impl Worker {
 
     fn announce_config(&self) {
         (self.status)(Status::Config {
-            profiles: self.engine.cfg.profiles.iter().map(|p| p.name.clone()).collect(),
+            profiles: self
+                .engine
+                .cfg
+                .profiles
+                .iter()
+                .map(|p| p.name.clone())
+                .collect(),
             active: self.engine.active_profile().map(str::to_string),
             dry_run: self.engine.cfg.general.dry_run,
             enabled_folders: self
@@ -213,8 +236,20 @@ impl Worker {
             .cfg
             .folders
             .iter()
-            .filter(|f| f.enabled && !self.engine.cfg.is_protected_with_app_dir(&f.path, Some(&self.engine.paths.dir)))
-            .map(|f| Watched { name: f.name.clone(), path: f.path.clone(), watcher: None, retry_at: now, attempt: 0 })
+            .filter(|f| {
+                f.enabled
+                    && !self
+                        .engine
+                        .cfg
+                        .is_protected_with_app_dir(&f.path, Some(&self.engine.paths.dir))
+            })
+            .map(|f| Watched {
+                name: f.name.clone(),
+                path: f.path.clone(),
+                watcher: None,
+                retry_at: now,
+                attempt: 0,
+            })
             .collect();
         self.rules_watcher = match self.watch(&self.engine.paths.dir) {
             Ok(w) => Some(w),
@@ -247,7 +282,10 @@ impl Worker {
                 }
                 Err(e) => {
                     if attempt == 0 {
-                        self.log(&format!("cannot watch {} yet, will keep trying: {e}", path.display()));
+                        self.log(&format!(
+                            "cannot watch {} yet, will keep trying: {e}",
+                            path.display()
+                        ));
                     }
                     self.folders[i].attempt = attempt.saturating_add(1);
                     self.folders[i].retry_at = now + retry_delay(attempt);
@@ -261,13 +299,24 @@ impl Worker {
     }
 
     fn announce_watching(&self) {
-        let missing = self.folders.iter().filter(|f| f.watcher.is_none()).map(|f| f.name.clone()).collect();
+        let missing = self
+            .folders
+            .iter()
+            .filter(|f| f.watcher.is_none())
+            .map(|f| f.name.clone())
+            .collect();
         (self.status)(Status::Watching { missing });
     }
 
     fn lose(&mut self, path: &Path, why: &str) {
         let k = norm_path(path);
-        let Some(f) = self.folders.iter_mut().find(|f| norm_path(&f.path) == k && f.watcher.is_some()) else { return };
+        let Some(f) = self
+            .folders
+            .iter_mut()
+            .find(|f| norm_path(&f.path) == k && f.watcher.is_some())
+        else {
+            return;
+        };
         f.watcher = None;
         f.attempt = 1;
         f.retry_at = Instant::now() + retry_delay(0);
@@ -310,13 +359,15 @@ impl Worker {
             if is_hard_ignored_path(&p).is_some() {
                 continue;
             }
-            self.pending.entry(norm_path(&p)).or_insert_with(|| PendingEntry {
-                snapshot: FileSnapshot::capture(&p),
-                path: p,
-                due,
-                lock_retries: 0,
-                catch_up: true,
-            });
+            self.pending
+                .entry(norm_path(&p))
+                .or_insert_with(|| PendingEntry {
+                    snapshot: FileSnapshot::capture(&p),
+                    path: p,
+                    due,
+                    lock_retries: 0,
+                    catch_up: true,
+                });
         }
     }
 
@@ -324,12 +375,17 @@ impl Worker {
         match Config::load_existing(&self.engine.paths) {
             Ok(cfg) => {
                 self.engine.set_config(cfg);
-                self.pending.retain(|_, e| self.engine.folder_for(&e.path).is_some());
+                self.pending
+                    .retain(|_, e| self.engine.folder_for(&e.path).is_some());
                 self.not_sorted.clear();
                 self.lists_changed = true;
                 self.start_watchers();
                 self.announce_config();
-                let mode = if self.engine.cfg.general.dry_run { "Preview Mode" } else { "Live Sorting" };
+                let mode = if self.engine.cfg.general.dry_run {
+                    "Preview Mode"
+                } else {
+                    "Live Sorting"
+                };
                 self.info(format!("Config reloaded ({mode})"));
             }
             Err(e) => self.info(format!("rules.toml error — keeping previous config: {e}")),
@@ -341,7 +397,9 @@ impl Worker {
             self.catch_up(folder);
             return;
         }
-        if matches!(ev.kind, EventKind::Remove(_)) && ev.paths.iter().any(|p| norm_path(p) == norm_path(folder)) {
+        if matches!(ev.kind, EventKind::Remove(_))
+            && ev.paths.iter().any(|p| norm_path(p) == norm_path(folder))
+        {
             self.lose(folder, "folder is gone");
             return;
         }
@@ -362,7 +420,10 @@ impl Worker {
                 self.reload_at = Some(now + RELOAD_DEBOUNCE);
                 continue;
             }
-            if self.engine.cfg.is_protected_with_app_dir(&p, Some(&self.engine.paths.dir))
+            if self
+                .engine
+                .cfg
+                .is_protected_with_app_dir(&p, Some(&self.engine.paths.dir))
                 || self.engine.folder_for(&p).is_none()
             {
                 continue;
@@ -400,7 +461,11 @@ impl Worker {
     fn note(&mut self, path: &Path, outcome: &Outcome) {
         let reason = match outcome {
             Outcome::DryRun { dst, .. } => {
-                let folder = dst.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy();
+                let folder = dst
+                    .parent()
+                    .and_then(Path::file_name)
+                    .unwrap_or_default()
+                    .to_string_lossy();
                 Some(format!("preview: would move to {folder}"))
             }
             Outcome::Ignored(why) if why == "no route" => Some("no rule for this type".to_string()),
@@ -465,7 +530,9 @@ impl Worker {
                 self.info(format!(
                     "Moved {} -> {}",
                     src.file_name().unwrap_or_default().to_string_lossy(),
-                    dst.parent().map(|d| d.display().to_string()).unwrap_or_default()
+                    dst.parent()
+                        .map(|d| d.display().to_string())
+                        .unwrap_or_default()
                 ));
             }
             Outcome::DryRun { src, dst } => {
@@ -473,7 +540,9 @@ impl Worker {
                 self.info(format!(
                     "Preview: would move {} -> {}",
                     src.file_name().unwrap_or_default().to_string_lossy(),
-                    dst.parent().map(|d| d.display().to_string()).unwrap_or_default()
+                    dst.parent()
+                        .map(|d| d.display().to_string())
+                        .unwrap_or_default()
                 ));
             }
             Outcome::NotDue(t) => {
@@ -487,7 +556,10 @@ impl Worker {
             }
             Outcome::Error(e) => {
                 if lock_retries == 0 {
-                    self.info(format!("Error moving {}, will keep trying: {e}", path.display()));
+                    self.info(format!(
+                        "Error moving {}, will keep trying: {e}",
+                        path.display()
+                    ));
                 }
                 self.retry(k, path, lock_retries);
             }
@@ -517,8 +589,14 @@ impl Worker {
     }
 
     fn downloads_ready(&self) -> bool {
-        let Some(k) = self.engine.downloads().map(norm_path) else { return false };
-        !self.engine.is_paused() && self.folders.iter().any(|f| f.watcher.is_some() && norm_path(&f.path) == k)
+        let Some(k) = self.engine.downloads().map(norm_path) else {
+            return false;
+        };
+        !self.engine.is_paused()
+            && self
+                .folders
+                .iter()
+                .any(|f| f.watcher.is_some() && norm_path(&f.path) == k)
     }
 
     fn rescue(&mut self, now: Instant) {
@@ -531,7 +609,9 @@ impl Worker {
                 .into_iter()
                 .filter(|p| !self.engine.journal.is_left_alone(p))
                 .count();
-            self.info(format!("Preview Mode: {count} download(s) in temp would be rescued (none moved)"));
+            self.info(format!(
+                "Preview Mode: {count} download(s) in temp would be rescued (none moved)"
+            ));
             return;
         }
         match self.engine.rescue_temp() {
@@ -571,10 +651,15 @@ impl Worker {
             .collect();
         let mut backlog = Vec::new();
         for k in due_keys {
-            let Some(entry) = self.pending.remove(&k) else { continue };
+            let Some(entry) = self.pending.remove(&k) else {
+                continue;
+            };
             if !entry.path.exists()
                 || is_hard_ignored_path(&entry.path).is_some()
-                || self.engine.cfg.is_protected_with_app_dir(&entry.path, Some(&self.engine.paths.dir))
+                || self
+                    .engine
+                    .cfg
+                    .is_protected_with_app_dir(&entry.path, Some(&self.engine.paths.dir))
             {
                 self.grace.remove(&k);
                 continue;
@@ -600,14 +685,21 @@ impl Worker {
                 }
                 let o = self
                     .engine
-                    .in_batch(crate::journal::BatchKind::Single, |e, b| e.process_in(b, i, &entry.path, false));
+                    .in_batch(crate::journal::BatchKind::Single, |e, b| {
+                        e.process_in(b, i, &entry.path, false)
+                    });
                 self.handle(&k, &entry.path, entry.lock_retries, o);
             }
         }
         if !backlog.is_empty() {
-            let done: Vec<_> = self.engine.in_batch(crate::journal::BatchKind::CatchUp, |e, b| {
-                backlog.into_iter().map(|(k, i, entry)| (k, e.process_in(b, i, &entry.path, false), entry)).collect()
-            });
+            let done: Vec<_> = self
+                .engine
+                .in_batch(crate::journal::BatchKind::CatchUp, |e, b| {
+                    backlog
+                        .into_iter()
+                        .map(|(k, i, entry)| (k, e.process_in(b, i, &entry.path, false), entry))
+                        .collect()
+                });
             for (k, o, entry) in done {
                 self.handle(&k, &entry.path, entry.lock_retries, o);
             }
@@ -623,7 +715,10 @@ impl Worker {
         for (k, p) in due_grace {
             if !p.exists()
                 || is_hard_ignored_path(&p).is_some()
-                || self.engine.cfg.is_protected_with_app_dir(&p, Some(&self.engine.paths.dir))
+                || self
+                    .engine
+                    .cfg
+                    .is_protected_with_app_dir(&p, Some(&self.engine.paths.dir))
             {
                 self.grace.remove(&k);
                 continue;
@@ -632,7 +727,9 @@ impl Worker {
                 Some(i) => {
                     let o = self
                         .engine
-                        .in_batch(crate::journal::BatchKind::Single, |e, b| e.process_in(b, i, &p, false));
+                        .in_batch(crate::journal::BatchKind::Single, |e, b| {
+                            e.process_in(b, i, &p, false)
+                        });
                     self.handle(&k, &p, 0, o);
                 }
                 None => {
@@ -686,15 +783,25 @@ impl Worker {
         }
         let snow = SystemTime::now();
         for (_, t) in self.grace.values() {
-            take(t.duration_since(snow).unwrap_or(Duration::ZERO).min(MAX_SLEEP));
+            take(
+                t.duration_since(snow)
+                    .unwrap_or(Duration::ZERO)
+                    .min(MAX_SLEEP),
+            );
         }
         best
     }
 
     fn sweep_named(&mut self, name: &str) {
         let outs = self.engine.sweep_grace_folder(name);
-        let moved = outs.iter().filter(|o| matches!(o, Outcome::Moved { .. })).count();
-        let previewed = outs.iter().filter(|o| matches!(o, Outcome::DryRun { .. })).count();
+        let moved = outs
+            .iter()
+            .filter(|o| matches!(o, Outcome::Moved { .. }))
+            .count();
+        let previewed = outs
+            .iter()
+            .filter(|o| matches!(o, Outcome::DryRun { .. }))
+            .count();
         let locked = outs.iter().filter(|o| matches!(o, Outcome::Locked)).count();
         for o in &outs {
             match o {
@@ -707,7 +814,11 @@ impl Worker {
                 }
                 Outcome::DryRun { src, dst } => {
                     self.note(src, o);
-                    self.log(&format!("sweep preview: {} -> {}", src.display(), dst.display()));
+                    self.log(&format!(
+                        "sweep preview: {} -> {}",
+                        src.display(),
+                        dst.display()
+                    ));
                 }
                 _ => {}
             }
@@ -715,7 +826,9 @@ impl Worker {
         if outs.iter().any(|o| matches!(o, Outcome::Paused)) {
             self.info("Sorting is paused — sweep skipped".into());
         } else if self.engine.cfg.general.dry_run {
-            self.info(format!("{name} preview sweep: {previewed} would move, {locked} locked"));
+            self.info(format!(
+                "{name} preview sweep: {previewed} would move, {locked} locked"
+            ));
         } else {
             self.info(format!("{name} sweep: {moved} moved, {locked} locked"));
         }
@@ -738,7 +851,10 @@ impl Worker {
             Cmd::SetProfile(name) => match self.engine.set_active_profile(name.as_deref()) {
                 Ok(()) => {
                     self.announce_config();
-                    self.info(format!("Focus Profile: {}", name.as_deref().unwrap_or("None")));
+                    self.info(format!(
+                        "Focus Profile: {}",
+                        name.as_deref().unwrap_or("None")
+                    ));
                 }
                 Err(e) => {
                     self.announce_config();
@@ -753,7 +869,8 @@ impl Worker {
                 Err(e) => self.info(format!("Could not update dry_run: {e}")),
             },
             Cmd::Pause(d) => {
-                self.engine.set_pause(d.map_or(Pause::Forever, |d| Pause::Until(Instant::now() + d)));
+                self.engine
+                    .set_pause(d.map_or(Pause::Forever, |d| Pause::Until(Instant::now() + d)));
                 (self.status)(Status::Paused(true));
                 self.info(match d {
                     Some(d) => format!("Paused for {} min", d.as_secs() / 60),
@@ -782,7 +899,11 @@ impl Worker {
                 .filter(|f| f.enabled)
                 .map(|f| f.name.as_str())
                 .collect();
-            let list = if enabled.is_empty() { "none".to_string() } else { enabled.join(", ") };
+            let list = if enabled.is_empty() {
+                "none".to_string()
+            } else {
+                enabled.join(", ")
+            };
             format!("Live Sorting — watching {list}")
         };
         self.info(start_msg);

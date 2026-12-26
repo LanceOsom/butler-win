@@ -12,9 +12,20 @@ use std::time::{Duration, Instant, SystemTime};
 /// Extensions ignored even if removed from `rules.toml` or matched by a
 /// competing route, custom rule, or Focus Profile.
 pub const HARD_IGNORE_EXTS: &[&str] = &[
-    "crdownload", "part", "tmp", "temp", "opdownload", "download", "partial", "filepart",
-    "aria2", "bc!", "ut!", "!qb", // in-flight / partial downloads
-    "lnk", "url", // Windows shortcuts
+    "crdownload",
+    "part",
+    "tmp",
+    "temp",
+    "opdownload",
+    "download",
+    "partial",
+    "filepart",
+    "aria2",
+    "bc!",
+    "ut!",
+    "!qb", // in-flight / partial downloads
+    "lnk",
+    "url", // Windows shortcuts
 ];
 
 /// Browser, downloader, and Office temporary filename prefixes that are always ignored.
@@ -70,9 +81,15 @@ pub enum Decision {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
-    Moved { src: PathBuf, dst: PathBuf },
+    Moved {
+        src: PathBuf,
+        dst: PathBuf,
+    },
     /// Preview Mode (`dry_run = true`): what would happen without touching disk.
-    DryRun { src: PathBuf, dst: PathBuf },
+    DryRun {
+        src: PathBuf,
+        dst: PathBuf,
+    },
     Ignored(String),
     Locked,
     Paused,
@@ -97,7 +114,9 @@ pub struct Engine {
 }
 
 pub fn ext_of(p: &Path) -> String {
-    p.extension().map(|e| norm_ext(&e.to_string_lossy())).unwrap_or_default()
+    p.extension()
+        .map(|e| norm_ext(&e.to_string_lossy()))
+        .unwrap_or_default()
 }
 
 fn key(p: &Path) -> String {
@@ -114,7 +133,13 @@ fn with_date_bucket(base: PathBuf, path: &Path, folder: &Folder) -> PathBuf {
 impl Engine {
     pub fn new(cfg: Config, paths: AppPaths) -> std::io::Result<Engine> {
         let journal = Journal::open(&paths)?;
-        Ok(Engine { cfg, paths, active_profile: None, pause: Pause::Off, journal })
+        Ok(Engine {
+            cfg,
+            paths,
+            active_profile: None,
+            pause: Pause::Off,
+            journal,
+        })
     }
 
     pub fn set_config(&mut self, cfg: Config) {
@@ -135,7 +160,10 @@ impl Engine {
         match name {
             None => self.active_profile = None,
             Some(n) => {
-                let p = self.cfg.profile(n).ok_or_else(|| format!("unknown profile '{n}'"))?;
+                let p = self
+                    .cfg
+                    .profile(n)
+                    .ok_or_else(|| format!("unknown profile '{n}'"))?;
                 self.active_profile = Some(p.name.clone());
             }
         }
@@ -160,24 +188,35 @@ impl Engine {
 
     /// Which enabled configured folder (index) directly contains `path`. Non-recursive by design.
     pub fn folder_for(&self, path: &Path) -> Option<usize> {
-        if self.cfg.is_protected_with_app_dir(path, Some(&self.paths.dir)) {
+        if self
+            .cfg
+            .is_protected_with_app_dir(path, Some(&self.paths.dir))
+        {
             return None;
         }
         let parent = key(path.parent()?);
-        self.cfg.folders.iter().position(|f| f.enabled && key(&f.path) == parent)
+        self.cfg
+            .folders
+            .iter()
+            .position(|f| f.enabled && key(&f.path) == parent)
     }
 
     /// Pure routing decision (no lock/grace/pause/dry-run checks, no side effects).
     pub fn classify(&self, folder_idx: usize, path: &Path) -> Decision {
         let ig = |s: &str| Decision::Ignore(s.to_string());
-        let Some(folder) = self.cfg.folders.get(folder_idx) else { return ig("unknown folder") };
+        let Some(folder) = self.cfg.folders.get(folder_idx) else {
+            return ig("unknown folder");
+        };
         if !folder.enabled {
             return ig("folder disabled");
         }
         let g = &self.cfg.general;
 
         // 1. Protected / Windows system / Butler state roots are never sources.
-        if self.cfg.is_protected_with_app_dir(path, Some(&self.paths.dir)) {
+        if self
+            .cfg
+            .is_protected_with_app_dir(path, Some(&self.paths.dir))
+        {
             return ig("protected root");
         }
         // 2. Only direct children of the watched folder.
@@ -203,12 +242,18 @@ impl Engine {
         if attrs & FILE_ATTRIBUTE_TEMPORARY != 0 {
             return ig("temporary attribute");
         }
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let lname = name.to_lowercase();
         if g.ignore_names.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
             return ig("ignored name");
         }
-        if g.ignore_prefixes.iter().any(|p| !p.is_empty() && lname.starts_with(&p.to_lowercase())) {
+        if g.ignore_prefixes
+            .iter()
+            .any(|p| !p.is_empty() && lname.starts_with(&p.to_lowercase()))
+        {
             return ig("ignored prefix");
         }
         if g.ignore_hidden && attrs & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0 {
@@ -225,7 +270,10 @@ impl Engine {
         // 6. Custom rules (whole-word keywords + optional extension filter). First match wins.
         if folder.custom_rules {
             for r in &self.cfg.rules {
-                let folder_ok = r.folders.is_empty() || r.folders.iter().any(|f| f.eq_ignore_ascii_case(&folder.name));
+                let folder_ok = r.folders.is_empty()
+                    || r.folders
+                        .iter()
+                        .any(|f| f.eq_ignore_ascii_case(&folder.name));
                 if !folder_ok {
                     continue;
                 }
@@ -238,7 +286,11 @@ impl Engine {
         }
         // 7. Active Focus Profile routing.
         if folder.focus_profile {
-            if let Some(p) = self.active_profile.as_deref().and_then(|n| self.cfg.profile(n)) {
+            if let Some(p) = self
+                .active_profile
+                .as_deref()
+                .and_then(|n| self.cfg.profile(n))
+            {
                 for (sub, exts) in &p.routes {
                     if exts.contains(&ext) {
                         return Decision::MoveTo(with_date_bucket(p.root.join(sub), path, folder));
@@ -249,7 +301,11 @@ impl Engine {
         // 8. Transparent extension routes defined in `rules.toml`.
         for (dest, exts) in &folder.routes {
             if exts.contains(&ext) {
-                return Decision::MoveTo(with_date_bucket(folder.dest_root().join(dest), path, folder));
+                return Decision::MoveTo(with_date_bucket(
+                    folder.dest_root().join(dest),
+                    path,
+                    folder,
+                ));
             }
         }
         ig("no route")
@@ -265,7 +321,9 @@ impl Engine {
 
     /// Full pipeline for one file, undoable on its own. `force` skips the grace cooldown.
     pub fn process(&mut self, folder_idx: usize, path: &Path, force: bool) -> Outcome {
-        self.in_batch(BatchKind::Single, |e, b| e.process_in(b, folder_idx, path, force))
+        self.in_batch(BatchKind::Single, |e, b| {
+            e.process_in(b, folder_idx, path, force)
+        })
     }
 
     /// Run `f` inside a batch so all moves it performs are undone together.
@@ -280,7 +338,13 @@ impl Engine {
     }
 
     /// Like [`Engine::process`], grouped under batch `b`.
-    pub fn process_in(&mut self, b: BatchId, folder_idx: usize, path: &Path, force: bool) -> Outcome {
+    pub fn process_in(
+        &mut self,
+        b: BatchId,
+        folder_idx: usize,
+        path: &Path,
+        force: bool,
+    ) -> Outcome {
         if self.is_paused() {
             return Outcome::Paused;
         }
@@ -300,7 +364,11 @@ impl Engine {
             }
         }
         // Never move a file into any watched folder (prevents loops) or into itself.
-        if self.cfg.folders.iter().any(|f| f.enabled && key(&f.path) == key(&dest))
+        if self
+            .cfg
+            .folders
+            .iter()
+            .any(|f| f.enabled && key(&f.path) == key(&dest))
             || key(&dest) == key(path.parent().unwrap_or(path))
         {
             return Outcome::Ignored("destination is a watched folder".into());
@@ -314,16 +382,28 @@ impl Engine {
         if let Some(reason) = is_hard_ignored_path(path) {
             return Outcome::Ignored(reason.into());
         }
-        if self.cfg.is_protected_with_app_dir(path, Some(&self.paths.dir)) {
+        if self
+            .cfg
+            .is_protected_with_app_dir(path, Some(&self.paths.dir))
+        {
             return Outcome::Ignored("protected root".into());
         }
         if self.cfg.general.dry_run {
             let file_name = path.file_name().unwrap_or_default().to_string_lossy();
             let preview_dst = mover::preview_dest_path(&dest, &file_name);
-            return Outcome::DryRun { src: path.to_path_buf(), dst: preview_dst };
+            return Outcome::DryRun {
+                src: path.to_path_buf(),
+                dst: preview_dst,
+            };
         }
-        match self.journal.move_file(b, path, &dest, &self.cfg.general.protected_roots) {
-            Ok(dst) => Outcome::Moved { src: path.to_path_buf(), dst },
+        match self
+            .journal
+            .move_file(b, path, &dest, &self.cfg.general.protected_roots)
+        {
+            Ok(dst) => Outcome::Moved {
+                src: path.to_path_buf(),
+                dst,
+            },
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Outcome::Locked,
             Err(e) => Outcome::Error(e.to_string()),
         }
@@ -336,7 +416,9 @@ impl Engine {
 
     /// Process every loose file in the named enabled grace-mode folder, ignoring cooldown.
     pub fn sweep_grace_folder(&mut self, name: &str) -> Vec<Outcome> {
-        self.sweep_matching(|f| f.enabled && f.mode == Mode::Grace && f.name.eq_ignore_ascii_case(name))
+        self.sweep_matching(|f| {
+            f.enabled && f.mode == Mode::Grace && f.name.eq_ignore_ascii_case(name)
+        })
     }
 
     fn sweep_matching(&mut self, pred: impl Fn(&Folder) -> bool) -> Vec<Outcome> {
@@ -360,7 +442,12 @@ impl Engine {
             .folders
             .iter()
             .find(|f| f.enabled && f.name.eq_ignore_ascii_case("Downloads"))
-            .or_else(|| self.cfg.folders.iter().find(|f| f.enabled && f.custom_rules))
+            .or_else(|| {
+                self.cfg
+                    .folders
+                    .iter()
+                    .find(|f| f.enabled && f.custom_rules)
+            })
             .map(|f| f.path.as_path())
     }
 
@@ -370,7 +457,9 @@ impl Engine {
         if self.cfg.general.dry_run {
             return Ok(0);
         }
-        let Some(dest) = self.downloads().map(Path::to_path_buf) else { return Ok(0) };
+        let Some(dest) = self.downloads().map(Path::to_path_buf) else {
+            return Ok(0);
+        };
         let mut files = crate::rescue::find(&self.paths.temp, SystemTime::now());
         files.retain(|p| !self.journal.is_left_alone(p));
         if files.is_empty() {
@@ -378,7 +467,10 @@ impl Engine {
         }
         let protected = self.cfg.general.protected_roots.clone();
         Ok(self.in_batch(BatchKind::Rescue, |e, b| {
-            files.iter().filter(|p| e.journal.move_file(b, p, &dest, &protected).is_ok()).count()
+            files
+                .iter()
+                .filter(|p| e.journal.move_file(b, p, &dest, &protected).is_ok())
+                .count()
         }))
     }
 

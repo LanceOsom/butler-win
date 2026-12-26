@@ -9,26 +9,37 @@ use std::os::windows::fs::{FileTimesExt, MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 
 use windows_sys::Win32::Foundation::{
-    GetLastError, ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS, ERROR_LOCK_VIOLATION, ERROR_NOT_SAME_DEVICE,
-    ERROR_SHARING_VIOLATION,
+    GetLastError, ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS, ERROR_LOCK_VIOLATION,
+    ERROR_NOT_SAME_DEVICE, ERROR_SHARING_VIOLATION,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    GetLogicalDrives, MoveFileExW, FILE_SHARE_READ, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    GetLogicalDrives, MoveFileExW, FILE_SHARE_READ, MOVEFILE_REPLACE_EXISTING,
+    MOVEFILE_WRITE_THROUGH,
 };
 
 fn wide(p: &Path) -> Vec<u16> {
-    p.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+    p.as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 /// Open `path` with NO sharing, which only succeeds when no other program
 /// (browser, editor, sync client) currently holds the file open.
 pub fn probe(path: &Path) -> std::io::Result<()> {
-    OpenOptions::new().read(true).share_mode(0).open(path).map(drop)
+    OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(path)
+        .map(drop)
 }
 
 /// True for the Windows errors returned while another process holds the file open.
 pub fn is_in_use(e: &std::io::Error) -> bool {
-    matches!(e.raw_os_error().map(|c| c as u32), Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION))
+    matches!(
+        e.raw_os_error().map(|c| c as u32),
+        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+    )
 }
 
 pub fn is_unlocked(path: &Path) -> bool {
@@ -73,7 +84,10 @@ pub fn numbered_name(file_name: &str, n: u32) -> String {
         return file_name.to_string();
     }
     let p = Path::new(file_name);
-    let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = p
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     match p.extension() {
         Some(ext) if !stem.is_empty() => format!("{stem} ({n}).{}", ext.to_string_lossy()),
         _ => format!("{file_name} ({n})"),
@@ -95,7 +109,11 @@ pub fn preview_dest_path(dest_dir: &Path, file_name: &str) -> PathBuf {
 /// Execution-boundary guard for forward moves: re-checks hard ignore rules,
 /// system and configured protected roots (including canonical symlink/junction targets),
 /// file type / attributes, and exclusive lock state immediately before moving.
-pub fn move_forward(src: &Path, dest_dir: &Path, protected_roots: &[PathBuf]) -> std::io::Result<PathBuf> {
+pub fn move_forward(
+    src: &Path,
+    dest_dir: &Path,
+    protected_roots: &[PathBuf],
+) -> std::io::Result<PathBuf> {
     check_forward(src, protected_roots)?;
     move_no_overwrite(src, dest_dir)
 }
@@ -105,19 +123,26 @@ pub fn check_forward(src: &Path, protected_roots: &[PathBuf]) -> std::io::Result
     if let Some(reason) = is_hard_ignored_path(src) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            format!("refusing to move ignored path ({reason}): {}", src.display()),
+            format!(
+                "refusing to move ignored path ({reason}): {}",
+                src.display()
+            ),
         ));
     }
     if is_system_protected(src, None) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
-            format!("refusing to move from Windows system directory: {}", src.display()),
+            format!(
+                "refusing to move from Windows system directory: {}",
+                src.display()
+            ),
         ));
     }
     let canon = std::fs::canonicalize(src).ok();
-    if protected_roots.iter().any(|r| {
-        is_under(src, r) || canon.as_deref().is_some_and(|c| is_under(c, r))
-    }) {
+    if protected_roots
+        .iter()
+        .any(|r| is_under(src, r) || canon.as_deref().is_some_and(|c| is_under(c, r)))
+    {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             format!("refusing to move from protected root: {}", src.display()),
@@ -125,10 +150,16 @@ pub fn check_forward(src: &Path, protected_roots: &[PathBuf]) -> std::io::Result
     }
     let meta = std::fs::symlink_metadata(src)?;
     let attrs = meta.file_attributes();
-    if !meta.is_file() || attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0 || attrs & FILE_ATTRIBUTE_TEMPORARY != 0 {
+    if !meta.is_file()
+        || attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        || attrs & FILE_ATTRIBUTE_TEMPORARY != 0
+    {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            format!("refusing to move non-regular or temporary file: {}", src.display()),
+            format!(
+                "refusing to move non-regular or temporary file: {}",
+                src.display()
+            ),
         ));
     }
     if !is_unlocked(src) {
@@ -171,7 +202,13 @@ pub fn rename_on_volume(src: &Path, dst: &Path) -> std::io::Result<bool> {
 pub fn replace_file(src: &Path, dst: &Path) -> std::io::Result<()> {
     let (wsrc, wdst) = (wide(src), wide(dst));
     // SAFETY: both buffers are valid NUL-terminated UTF-16 strings that outlive the call.
-    let ok = unsafe { MoveFileExW(wsrc.as_ptr(), wdst.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) };
+    let ok = unsafe {
+        MoveFileExW(
+            wsrc.as_ptr(),
+            wdst.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
     if ok == 0 {
         return Err(std::io::Error::last_os_error());
     }
@@ -228,14 +265,21 @@ pub fn copy_move(src: &Path, dst: &Path) -> std::io::Result<bool> {
 }
 
 fn copy_to_part(src: &Path, part: &Path) -> std::io::Result<()> {
-    let original = OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(src)?;
+    let original = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(src)?;
     let meta = original.metadata()?;
     if std::fs::copy(src, part)? != meta.len() {
         return Err(std::io::Error::other("incomplete copy"));
     }
     set_readonly(part, false)?;
     let copy = OpenOptions::new().write(true).open(part)?;
-    copy.set_times(FileTimes::new().set_created(meta.created()?).set_modified(meta.modified()?))?;
+    copy.set_times(
+        FileTimes::new()
+            .set_created(meta.created()?)
+            .set_modified(meta.modified()?),
+    )?;
     copy.sync_all()
 }
 
@@ -251,7 +295,11 @@ pub fn move_no_overwrite(src: &Path, dest_dir: &Path) -> std::io::Result<PathBuf
 }
 
 /// Like [`move_no_overwrite`] with an explicit target base name.
-pub fn move_no_overwrite_named(src: &Path, dest_dir: &Path, name: &str) -> std::io::Result<PathBuf> {
+pub fn move_no_overwrite_named(
+    src: &Path,
+    dest_dir: &Path,
+    name: &str,
+) -> std::io::Result<PathBuf> {
     validate_single_name(name)?;
     std::fs::create_dir_all(dest_dir)?;
     for n in 0..10_000u32 {

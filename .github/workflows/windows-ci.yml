@@ -13,10 +13,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Stable Rust with Clippy
+      - name: Pinned Rust with Clippy and rustfmt
         run: |
-          rustup toolchain install stable --profile minimal --component clippy
-          rustup default stable
+          rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --component clippy --component rustfmt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default 1.100.1-x86_64-pc-windows-msvc
+      - name: Formatting
+        run: cargo fmt --all -- --check
       - name: Locked tests
         run: cargo test --locked --all-targets
       - name: Clippy
