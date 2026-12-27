@@ -2,6 +2,10 @@
 
 A lightweight, crash-safe, event-driven file organizer for the Windows system tray. Written in Rust. Reacts to filesystem events instead of polling, runs locally with zero telemetry, and starts safely in **Preview Mode**.
 
+![ButlerWin creates a Preview Mode config, prints a sorting preview, and undoes moves](assets/butler-win-demo.gif)
+
+*Illustration. Output follows the format in the source; files and paths are examples.*
+
 ## Download and quick start
 
 ButlerWin is a portable app for 64-bit Windows. No installer or admin
